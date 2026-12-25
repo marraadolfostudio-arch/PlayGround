@@ -88,7 +88,7 @@ for(let i=0;i<8;i++) spawnEnemy(-28+Math.random()*56, -8-Math.random()*24);
 const keys={}; addEventListener('keydown',e=>{
   keys[e.code]=true;
   if(e.code==='KeyE') attack();
-  if(e.code==='KeyP'&&!gameOver&&!won){paused=!paused;intro.style.display=paused?'flex':'none';if(paused)intro.querySelector('span').textContent='PAUSA'}
+  if(e.code==='KeyP'&&!gameOver&&!won){paused=!paused;intro.style.display=paused?'flex':'none';if(paused){intro.querySelector('span').textContent='PAUSA'}else{intro.querySelector('span').textContent='2065';intro.querySelector('small').innerHTML='LA GUERRA HA APERTO LE PORTE<br><br>PREMI UNO QUALSIASI TASTO PER COMINCIARE'}}
   if(e.code==='KeyR') restart();
 });
 addEventListener('keyup',e=>keys[e.code]=false);
@@ -118,6 +118,9 @@ function begin(){if(started)return;started=true;paused=false;intro.style.display
 addEventListener('keydown',begin,{once:true});
 intro.addEventListener('pointerdown',begin);
 
+const screen=document.getElementById('screen');
+screen.addEventListener('pointerdown',()=>{if(gameOver||won)restart()});
+
 // Touch controls
 const touchBox=document.createElement('div'); touchBox.innerHTML=`<style>#touch{display:none;position:fixed;left:18px;bottom:72px;width:150px;height:150px;z-index:4}#touch b{position:absolute;width:46px;height:46px;border:1px solid rgba(180,220,220,.35);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#c4d1cf;font-size:18px;background:rgba(10,14,16,.45);user-select:none}#tn{left:52px;top:0}#ts{left:52px;bottom:0}#tw{left:0;top:52px}#te{right:0;top:52px}#slash{position:fixed;right:28px;bottom:78px;z-index:4;width:76px;height:76px;border:1px solid rgba(220,90,70,.5);border-radius:50%;display:none;align-items:center;justify-content:center;color:#df9a88;background:rgba(40,10,8,.45);font-size:28px}@media(pointer:coarse){#touch,#slash{display:flex}}</style><div id="touch"><b id="tn">▲</b><b id="ts">▼</b><b id="tw">◀</b><b id="te">▶</b></div><div id="slash">†</div>`; app.appendChild(touchBox);
 const tc={}; for(const [id,key] of [['tn','KeyW'],['ts','KeyS'],['tw','KeyA'],['te','KeyD']]){const el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventCapture;tc[key]=true});el.addEventListener('pointerup',()=>tc[key]=false);el.addEventListener('pointercancel',()=>tc[key]=false)}
@@ -127,7 +130,10 @@ const clock=new THREE.Clock();
 player.position.set(0,0,14); player.rotation.y=Math.PI;
 function animate(){
  requestAnimationFrame(animate); const dt=Math.min(clock.getDelta(),.033);
- if(!gameOver&&!won){
+ if(!gameOver&&!won&&!paused&&!started){
+  // gameplay remains locked while the opening screen is visible
+ }
+ if(!gameOver&&!won&&!paused&&started){
   const speed=keys.ShiftLeft||keys.ShiftRight?7:4.6;
   let mx=(keys.KeyD||keys.ArrowRight||tc.KeyD?1:0)-(keys.KeyA||keys.ArrowLeft||tc.KeyA?1:0);
   let mz=(keys.KeyS||keys.ArrowDown||tc.KeyS?1:0)-(keys.KeyW||keys.ArrowUp||tc.KeyW?1:0);
