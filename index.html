@@ -50,7 +50,6 @@ let teams=leagues.A;
 const homeSelect=document.querySelector('#homeSelect'),awaySelect=document.querySelector('#awaySelect'),leagueSelect=document.querySelector('#leagueSelect');
 function populateTeams(first,second){homeSelect.innerHTML='';awaySelect.innerHTML='';Object.keys(teams).forEach(n=>{homeSelect.add(new Option(n,n));awaySelect.add(new Option(n,n))});homeSelect.value=teams[first]?first:Object.keys(teams)[0];awaySelect.value=teams[second]?second:Object.keys(teams)[1];calculate()}
 leagueSelect.onchange=()=>{teams=leagues[leagueSelect.value];populateTeams(Object.keys(teams)[0],Object.keys(teams)[1])};
-populateTeams('Inter','Juventus');
 function calculate(){const h=teams[homeSelect.value],a=teams[awaySelect.value];if(homeSelect.value===awaySelect.value){awaySelect.value=Object.keys(teams).find(n=>n!==homeSelect.value)}
  const h2=teams[homeSelect.value],a2=teams[awaySelect.value];let home=48+((h2.strength-a2.strength)*32)+((h2.form-a2.form)*2.2);let away=48+((a2.strength-h2.strength)*32)+((a2.form-h2.form)*2.2);const rawHome=Math.max(22,Math.min(72,home)),rawAway=Math.max(17,Math.min(65,away));let draw=Math.max(18,31-Math.abs(rawHome-rawAway)*.14);let total=rawHome+rawAway+draw;let hp=Math.round(rawHome/total*100),ap=Math.round(rawAway/total*100),dp=100-hp-ap;if(dp<18){dp=18;const diff=100-dp;hp=Math.round(hp/(hp+ap)*diff);ap=100-dp-hp}
  document.querySelector('#homeName').textContent=homeSelect.value;document.querySelector('#awayName').textContent=awaySelect.value;document.querySelector('#homeCrest').textContent=h2.code;document.querySelector('#awayCrest').textContent=a2.code;document.querySelector('#homeCrest').style.background=h2.color+'30';document.querySelector('#awayCrest').style.background=a2.color+'30';document.querySelector('#homeMeta').textContent=`Casa · ${h2.place}° posto`;document.querySelector('#awayMeta').textContent=`Trasferta · ${a2.place}° posto`;
@@ -59,7 +58,8 @@ function calculate(){const h=teams[homeSelect.value],a=teams[awaySelect.value];i
  [['#homePct',hp],['#drawPct',dp],['#awayPct',ap],['#homeLegendPct',hp],['#drawLegendPct',dp],['#awayLegendPct',ap],['#donutPct',hp]].forEach(([q,v])=>document.querySelector(q).textContent=v+'%');document.querySelector('#homeBar').style.width=hp+'%';document.querySelector('#drawBar').style.width=dp+'%';document.querySelector('#awayBar').style.width=ap+'%';document.querySelector('#donut').style.background=`conic-gradient(var(--lime) 0 ${hp}%,#72847d ${hp}% ${hp+dp}%,#52615c ${hp+dp}% 100%)`;
  document.querySelector('#homeForm').textContent=h2.form+'/10';document.querySelector('#awayForm').textContent=a2.form+'/10';document.querySelector('#confidence').textContent=(76+Math.min(8,Math.round(Math.abs(h2.form-a2.form)*2)))+'%';
 }
-homeSelect.onchange=awaySelect.onchange=calculate;document.querySelector('#swap').onclick=()=>{const h=homeSelect.value;homeSelect.value=awaySelect.value;awaySelect.value=h;calculate()};document.querySelector('#analyze').onclick=()=>{calculate();const t=document.querySelector('#toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1400)};calculate();
+homeSelect.onchange=awaySelect.onchange=calculate;document.querySelector('#swap').onclick=()=>{const h=homeSelect.value;homeSelect.value=awaySelect.value;awaySelect.value=h;calculate()};document.querySelector('#analyze').onclick=()=>{calculate();const t=document.querySelector('#toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1400)};
+populateTeams('Inter','Juventus');
 </script>
 </body>
 </html>
