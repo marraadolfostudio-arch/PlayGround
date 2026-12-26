@@ -1089,6 +1089,10 @@ function resetRun() {
   sword.rotation.set(-0.08, 0, -0.25);
   armR.rotation.set(0, 0, 0.15);
   armL.rotation.set(0, 0, -0.15);
+  auraMat.opacity = 0.55; auraRing.scale.setScalar(1);
+  swordGlow.material.opacity = 0.32;
+  chestCore.scale.setScalar(1);
+  capePivot.rotation.x = 0.12;
 
   SPAWNS.forEach(([x, z, t]) => createEnemy(ENEMY_TYPES[t], x, z));
   snapCamera = true;
@@ -1147,8 +1151,19 @@ function togglePause() {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   }
 }
+function clearAttackPose() {
+  attacking = false; attackQueued = false; attackT = 0;
+  slashArc.visible = false; slashArc.material.opacity = 0;
+  rig.rotation.set(0, 0, 0);
+  rig.position.set(0, 0, 0);
+  armL.rotation.set(0, 0, -0.15);
+  armR.rotation.set(0, 0, 0.15);
+  sword.position.set(0.68, 1.62, 0.12);
+  sword.rotation.set(-0.08, 0, -0.25);
+}
 function triggerDefeat() {
   if (state !== 'playing') return;
+  clearAttackPose();
   setState('dead');
   Sound.lose();
   showScreen('defeat', 'FINE DEL VIAGGIO', 'IL DEMONE È CADUTO',
@@ -1157,6 +1172,7 @@ function triggerDefeat() {
 }
 function triggerVictory() {
   if (state !== 'playing') return;
+  clearAttackPose();
   setState('victory');
   Sound.win();
   showScreen('victory', 'METROPOLI BONIFICATA', 'L\'ULTIMO RESPIRO',
@@ -1814,19 +1830,68 @@ function frame(now) {
       updateIdleEnemies(time);
     } else if (state === 'paused') {
       updateCamera(dt);
-    } else if (state === 'dead' || state === 'victory') {
-      // slow orbit cinematic over the fallen / surviving demon
+    } else if (state === 'dead') {
+      // the demon collapses to the ground while the camera slowly orbits
       deathCinematic += dt;
-      victoryCinematic += dt;
-      const t = state === 'dead' ? deathCinematic : victoryCinematic;
-      const angle = player.rotation.y + 0.7 + t * 0.12;
+      const k = 1 - Math.exp(-dt * 2.6);
+      rig.rotation.x += (1.42 - rig.rotation.x) * k;
+      rig.rotation.z += (0.1 - rig.rotation.z) * k;
+      rig.position.y += (0.12 - rig.position.y) * k;
+      legL.rotation.x += (0.22 - legL.rotation.x) * k;
+      legR.rotation.x += (-0.12 - legR.rotation.x) * k;
+      armL.rotation.x += (0.85 - armL.rotation.x) * k;
+      armL.rotation.z += (-0.5 - armL.rotation.z) * k;
+      armR.rotation.x += (0.55 - armR.rotation.x) * k;
+      armR.rotation.z += (0.45 - armR.rotation.z) * k;
+      sword.position.x += (0.92 - sword.position.x) * k;
+      sword.position.y += (1.0 - sword.position.y) * k;
+      sword.position.z += (0.15 - sword.position.z) * k;
+      sword.rotation.x += (0.4 - sword.rotation.x) * k;
+      sword.rotation.z += (-0.6 - sword.rotation.z) * k;
+      capePivot.rotation.x += (0.05 - capePivot.rotation.x) * k;
+      auraMat.opacity += (0 - auraMat.opacity) * k;
+      swordGlow.material.opacity += (0.04 - swordGlow.material.opacity) * k;
+      chestCore.scale.setScalar(1 + Math.sin(time * 2.2) * 0.04);
+      const angle = player.rotation.y + 0.7 + deathCinematic * 0.12;
       const radius = 8.2;
       const tx = player.position.x + Math.sin(angle) * radius;
       const tz = player.position.z + Math.cos(angle) * radius;
       camera.position.x += (tx - camera.position.x) * (1 - Math.exp(-dt * 1.2));
       camera.position.z += (tz - camera.position.z) * (1 - Math.exp(-dt * 1.2));
       camera.position.y += (4.6 - camera.position.y) * (1 - Math.exp(-dt * 1.2));
-      camLook.lerp(new THREE.Vector3(player.position.x, 1.7, player.position.z), 1 - Math.exp(-dt * 2));
+      camLook.lerp(new THREE.Vector3(player.position.x, 0.85, player.position.z), 1 - Math.exp(-dt * 2));
+      camera.lookAt(camLook);
+    } else if (state === 'victory') {
+      // the demon plants the sword and breathes under the first light
+      victoryCinematic += dt;
+      const k = 1 - Math.exp(-dt * 2.2);
+      rig.rotation.x += (0 - rig.rotation.x) * k;
+      rig.rotation.z += (0 - rig.rotation.z) * k;
+      rig.position.y += (Math.sin(time * 1.9) * 0.03 - rig.position.y) * k;
+      legL.rotation.x += (0 - legL.rotation.x) * k;
+      legR.rotation.x += (0 - legR.rotation.x) * k;
+      armL.rotation.x += (0.08 - armL.rotation.x) * k;
+      armL.rotation.z += (-0.15 - armL.rotation.z) * k;
+      armR.rotation.x += (-0.35 - armR.rotation.x) * k;
+      armR.rotation.z += (0.1 - armR.rotation.z) * k;
+      sword.position.x += (0.68 - sword.position.x) * k;
+      sword.position.y += (1.28 - sword.position.y) * k;
+      sword.position.z += (0.3 - sword.position.z) * k;
+      sword.rotation.x += (2.25 - sword.rotation.x) * k;
+      sword.rotation.z += (0.12 - sword.rotation.z) * k;
+      capePivot.rotation.x = 0.14 + Math.sin(time * 1.6) * 0.04;
+      auraRing.scale.setScalar(1.0 + Math.sin(time * 2.4) * 0.08);
+      auraMat.opacity = 0.5 + Math.sin(time * 2.4) * 0.14;
+      swordGlow.material.opacity = 0.34 + Math.sin(time * 3) * 0.08;
+      chestCore.scale.setScalar(1 + Math.sin(time * 3.2) * 0.12);
+      const angle = player.rotation.y + 0.7 + victoryCinematic * 0.12;
+      const radius = 7.6;
+      const tx = player.position.x + Math.sin(angle) * radius;
+      const tz = player.position.z + Math.cos(angle) * radius;
+      camera.position.x += (tx - camera.position.x) * (1 - Math.exp(-dt * 1.2));
+      camera.position.z += (tz - camera.position.z) * (1 - Math.exp(-dt * 1.2));
+      camera.position.y += (4.2 - camera.position.y) * (1 - Math.exp(-dt * 1.2));
+      camLook.lerp(new THREE.Vector3(player.position.x, 1.75, player.position.z), 1 - Math.exp(-dt * 2));
       camera.lookAt(camLook);
     }
     updateSparks(dt * (state === 'intro' ? 1 : 0.4));
