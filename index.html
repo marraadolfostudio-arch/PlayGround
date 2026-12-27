@@ -77,7 +77,8 @@
     .intro-card{max-width:560px;width:100%;}
     .kicker{font-size:10px;letter-spacing:.3em;color:var(--amber);text-transform:uppercase;}
     .intro h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(46px,6.8vw,92px);line-height:.9;letter-spacing:.04em;margin:18px 0 22px;color:#f3ecdd;text-shadow:0 6px 40px rgba(0,0,0,.75);font-weight:700;}
-    .intro h2 span{display:block;color:transparent;-webkit-text-stroke:1px rgba(255,124,84,.9);text-shadow:0 0 44px rgba(255,80,40,.28);}
+    .intro h2 span{display:block;}
+    .intro h2 .t2{color:transparent;-webkit-text-stroke:1px rgba(255,124,84,.9);text-shadow:0 0 44px rgba(255,80,40,.28);}
     .story{font-family:Georgia,"Times New Roman",serif;font-size:clamp(13.5px,1.25vw,16px);line-height:1.72;color:#c5c8c7;margin:0 0 14px;max-width:520px;}
     .story.strong{color:#efe4d0;font-style:italic;margin-bottom:22px;}
     .facts{display:flex;gap:26px;margin:0 0 24px;padding:14px 0;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);}
@@ -93,7 +94,27 @@
     .btn.ar{border-color:rgba(127,227,242,.55);color:#c9f4fa;background:rgba(9,24,31,.62);}
     .btn.ar:hover{background:rgba(24,64,76,.72);border-color:rgba(127,227,242,.95);}
     .btn span{opacity:.6;}
+    .btn span.label{opacity:1;}
     .intro-foot{margin-top:16px;font-size:9px;letter-spacing:.18em;color:#717c84;line-height:1.7;}
+    .intro-lang{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:18px;font-size:8.5px;letter-spacing:.2em;color:#7f888e;text-transform:uppercase;}
+    .intro-lang button{font-family:inherit;font-size:9px;letter-spacing:.14em;padding:4px 8px;border:1px solid rgba(255,255,255,.18);background:rgba(8,10,15,.45);color:#aeb6ba;cursor:pointer;transition:background .2s,border-color .2s,color .2s;}
+    .intro-lang button:hover{border-color:rgba(255,120,80,.7);color:#f0e8d8;}
+    .intro-lang button.active{border-color:rgba(255,180,94,.75);color:var(--amber);background:rgba(70,30,16,.5);}
+
+    /* ---------- Selezione lingua ---------- */
+    .lang-screen{background:radial-gradient(ellipse at 50% 42%, rgba(28,13,11,.62) 0%, rgba(4,6,10,.93) 72%);align-items:center;justify-content:center;padding:24px;text-align:center;overflow-y:auto;}
+    .lang-card{width:min(600px,100%);margin:auto;}
+    .lang-card h2{font-family:Georgia,"Times New Roman",serif;font-size:clamp(30px,4.8vw,58px);line-height:1.02;letter-spacing:.06em;margin:16px 0 12px;color:#f2e9d7;text-shadow:0 8px 44px rgba(0,0,0,.8);}
+    .lang-sub{font-family:Georgia,"Times New Roman",serif;font-size:clamp(13px,1.3vw,15.5px);line-height:1.65;color:#b9c0c2;max-width:520px;margin:0 auto 26px;}
+    .lang-grid{display:flex;flex-direction:column;gap:10px;max-width:480px;margin:0 auto;}
+    .lang-btn{display:flex;align-items:center;gap:16px;width:100%;padding:13px 18px;border:1px solid rgba(255,255,255,.18);background:rgba(8,10,15,.6);color:#ece4d4;cursor:pointer;font-family:inherit;transition:transform .15s, background .2s, border-color .2s;text-align:left;}
+    .lang-btn:hover,.lang-btn:focus-visible{border-color:rgba(255,120,80,.85);background:linear-gradient(90deg,rgba(150,40,25,.62),rgba(8,10,15,.6));transform:translateX(5px);outline:none;}
+    .lang-btn:active{transform:translateX(2px);}
+    .lang-code{font-size:10px;letter-spacing:.2em;color:var(--amber);border:1px solid rgba(255,180,94,.42);padding:5px 7px;min-width:40px;text-align:center;flex-shrink:0;}
+    .lang-name{font-family:Georgia,"Times New Roman",serif;font-size:clamp(17px,1.8vw,22px);letter-spacing:.05em;flex:1;}
+    .lang-arrow{color:#ffb07a;opacity:.45;font-size:15px;transition:opacity .2s, transform .2s;}
+    .lang-btn:hover .lang-arrow,.lang-btn:focus-visible .lang-arrow{opacity:1;transform:translateX(3px);}
+    .lang-foot{margin-top:22px;font-size:9px;letter-spacing:.22em;color:#7f888e;text-transform:uppercase;}
     .screen{background:rgba(3,5,9,.8);align-items:center;justify-content:center;padding:24px;text-align:center;}
     .screen-card{max-width:660px;}
     .screen h2{font-family:Georgia,serif;font-size:clamp(34px,5.9vw,68px);line-height:1;letter-spacing:.06em;margin:18px 0 16px;color:#f2e9d7;text-shadow:0 8px 44px rgba(0,0,0,.8);}
@@ -145,7 +166,7 @@
     /* ---------- Touch controls ---------- */
     #touch{display:none;position:fixed;inset:0;z-index:12;pointer-events:none;}
     .touch-mode #touch{display:block;}
-    body[data-state="intro"] #touch, body[data-state="dead"] #touch, body[data-state="victory"] #touch, body[data-state="paused"] #touch, body[data-state="levelclear"] #touch{display:none;}
+    body[data-state="lang"] #touch, body[data-state="intro"] #touch, body[data-state="dead"] #touch, body[data-state="victory"] #touch, body[data-state="paused"] #touch, body[data-state="levelclear"] #touch{display:none;}
     #dpad{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));width:156px;height:156px;pointer-events:auto;}
     #dpad button{position:absolute;width:50px;height:50px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(8,12,18,.55);color:#e8e1d2;font-size:16px;touch-action:none;-webkit-tap-highlight-color:transparent;}
     #dpad button:active{background:rgba(255,120,80,.35);}
@@ -186,6 +207,22 @@
       .boss-head{gap:8px;font-size:8.5px;letter-spacing:.12em;white-space:nowrap;}
       #boss-name{font-size:14px;letter-spacing:.1em;}
       .btn{padding:12px 20px;font-size:11px;letter-spacing:.2em;}
+      .lang-card h2{font-size:clamp(26px,7.4vw,40px);margin:12px 0 10px;}
+      .lang-sub{font-size:13px;margin-bottom:20px;}
+      .lang-btn{padding:12px 14px;gap:12px;}
+      .lang-name{font-size:18px;}
+      .lang-foot{margin-top:16px;}
+      .intro-lang{margin-top:14px;}
+    }
+    @media (max-height:600px){
+      .lang-screen{padding:14px 22px;}
+      .lang-screen .lang-grid{display:grid;grid-template-columns:1fr 1fr;max-width:640px;gap:8px;}
+      .lang-screen .lang-btn:last-child{grid-column:1 / -1;}
+      .lang-screen .lang-card h2{font-size:clamp(22px,5.4vh,34px);margin:6px 0 6px;}
+      .lang-screen .lang-sub{font-size:12px;line-height:1.45;margin-bottom:12px;max-width:620px;}
+      .lang-screen .lang-btn{padding:9px 12px;}
+      .lang-screen .lang-name{font-size:16px;}
+      .lang-screen .lang-foot{display:none;}
     }
     @media (orientation:landscape) and (max-height:540px){
       .touch-mode .boss-bar{top:104px;width:min(360px,46vw);}
@@ -216,7 +253,7 @@
     }
   </style>
 </head>
-<body data-state="intro">
+<body data-state="lang">
   <div id="app"></div>
 
   <div id="fx" aria-hidden="true">
@@ -228,57 +265,81 @@
     <header class="hud-top">
       <div class="brand">
         <div class="eyebrow" id="level-tag">Settore 07 · Superficie</div>
-        <h1>ULTIMO DEMONE</h1>
-        <div class="year">ANNO 2065</div>
-        <div class="level-line">Settore <b id="level-num">1</b>/4 · <span id="level-name">Viale delle Ceneri</span></div>
+        <h1 data-i18n="brand.title">ULTIMO DEMONE</h1>
+        <div class="year" data-i18n="hud.year">ANNO 2065</div>
+        <div class="level-line"><span data-i18n="hud.sector">Settore</span> <b id="level-num">1</b>/4 · <span id="level-name">Viale delle Ceneri</span></div>
       </div>
       <div class="mission">
-        <div class="eyebrow">Obiettivo</div>
-        <div class="remaining"><span id="remaining">6</span><small>DEMONI<br>IN CIRCOLAZIONE</small></div>
+        <div class="eyebrow" data-i18n="hud.objective">Obiettivo</div>
+        <div class="remaining"><span id="remaining">6</span><small data-i18n-html="hud.remaining">DEMONI<br>IN CIRCOLAZIONE</small></div>
         <div id="pips" class="pips"></div>
         <div id="timer" class="timer">00:00</div>
-        <button id="ar-hud-btn" class="mini-ar" type="button" aria-label="Apri Realtà Aumentata">◉ AR</button>
+        <button id="ar-hud-btn" class="mini-ar" type="button" aria-label="Apri Realtà Aumentata" data-i18n-aria="hud.arAria">◉ AR</button>
       </div>
     </header>
 
     <div id="boss-bar" class="boss-bar hidden" aria-live="polite">
-      <div class="boss-head"><span>Nemico primario</span><span id="boss-name">IL PRIMO</span></div>
+      <div class="boss-head"><span data-i18n="hud.bossKicker">Nemico primario</span><span id="boss-name">IL PRIMO</span></div>
       <div class="bar boss"><div id="boss-fill"></div></div>
     </div>
 
     <footer class="hud-bottom">
       <div class="vitals">
-        <div class="vital-row"><span>INTEGRITÀ</span><span id="health-num">100</span></div>
+        <div class="vital-row"><span data-i18n="hud.integrity">INTEGRITÀ</span><span id="health-num">100</span></div>
         <div class="bar hp"><div id="health-fill"></div></div>
-        <div class="vital-row small"><span>SCATTO</span><span id="dash-state">PRONTO</span></div>
+        <div class="vital-row small"><span data-i18n="hud.dash">SCATTO</span><span id="dash-state">PRONTO</span></div>
         <div class="bar dash"><div id="dash-fill"></div></div>
       </div>
       <div id="hint" class="hint"></div>
       <div class="controls">
-        <div><kbd>WASD</kbd> / <kbd>Frecce</kbd> muovi</div>
-        <div><kbd>E</kbd> katana <span class="sep">·</span> <kbd>Spazio</kbd> scatto</div>
-        <div><kbd>P</kbd> pausa <span class="sep">·</span> <kbd>R</kbd> riavvia <span class="sep">·</span> <kbd>M</kbd> audio</div>
+        <div data-i18n-html="controls.move"><kbd>WASD</kbd> / <kbd>Frecce</kbd> muovi</div>
+        <div data-i18n-html="controls.attack"><kbd>E</kbd> katana <span class="sep">·</span> <kbd>Spazio</kbd> scatto</div>
+        <div data-i18n-html="controls.misc"><kbd>P</kbd> pausa <span class="sep">·</span> <kbd>R</kbd> riavvia <span class="sep">·</span> <kbd>M</kbd> audio</div>
       </div>
     </footer>
     <div id="toast" class="toast"></div>
   </div>
 
-  <section id="intro" class="overlay intro" aria-label="Schermata iniziale">
+  <section id="lang-screen" class="overlay lang-screen" aria-label="Lingua · Language">
+    <div class="lang-card">
+      <div class="kicker" data-i18n="lang.kicker">2065 · Ultimo Demone</div>
+      <h2 data-i18n="lang.title">SCEGLI LA LINGUA</h2>
+      <p class="lang-sub" data-i18n="lang.sub">Seleziona la lingua con cui giocare. Potrai cambiarla in qualsiasi momento dalla schermata iniziale.</p>
+      <div class="lang-grid" role="group" aria-label="Language">
+        <button class="lang-btn" type="button" data-lang="it" lang="it"><span class="lang-code">IT</span><span class="lang-name">Italiano</span><span class="lang-arrow">→</span></button>
+        <button class="lang-btn" type="button" data-lang="en" lang="en"><span class="lang-code">EN</span><span class="lang-name">English</span><span class="lang-arrow">→</span></button>
+        <button class="lang-btn" type="button" data-lang="fr" lang="fr"><span class="lang-code">FR</span><span class="lang-name">Français</span><span class="lang-arrow">→</span></button>
+        <button class="lang-btn" type="button" data-lang="es" lang="es"><span class="lang-code">ES</span><span class="lang-name">Español</span><span class="lang-arrow">→</span></button>
+        <button class="lang-btn" type="button" data-lang="de" lang="de"><span class="lang-code">DE</span><span class="lang-name">Deutsch</span><span class="lang-arrow">→</span></button>
+      </div>
+      <div class="lang-foot" data-i18n="lang.note">Seleziona una lingua per continuare</div>
+    </div>
+  </section>
+
+  <section id="intro" class="overlay intro hidden" aria-label="Schermata iniziale">
     <div class="intro-card">
-      <div class="kicker">Anno 2065 · Dodici anni dopo la fine</div>
-      <h2>ULTIMO<span>DEMONE</span></h2>
-      <p class="story">Un virus creato in laboratorio per una guerra che nessuno ricorda ha cancellato l'umanità. Tra le rovine della metropoli restano loro — e tu, l'unico demone che ricorda ancora cosa significa averla, un'anima.</p>
-      <p class="story strong">Non hai magie. Non hai eserciti. Solo una katana e la voglia di vedere l'alba.</p>
+      <div class="kicker" data-i18n="intro.kicker">Anno 2065 · Dodici anni dopo la fine</div>
+      <h2><span class="t1" data-i18n="intro.titleA">ULTIMO</span><span class="t2" data-i18n="intro.titleB">DEMONE</span></h2>
+      <p class="story" data-i18n="intro.story1">Un virus creato in laboratorio per una guerra che nessuno ricorda ha cancellato l'umanità. Tra le rovine della metropoli restano loro — e tu, l'unico demone che ricorda ancora cosa significa averla, un'anima.</p>
+      <p class="story strong" data-i18n="intro.story2">Non hai magie. Non hai eserciti. Solo una katana e la voglia di vedere l'alba.</p>
       <div class="facts">
-        <div><b>4</b><span>SETTORI DA BONIFICARE</span></div>
-        <div><b>1</b><span>KATANA</span></div>
-        <div><b>0</b><span>UMANI RIMASTI</span></div>
+        <div><b>4</b><span data-i18n="intro.fact1">SETTORI DA BONIFICARE</span></div>
+        <div><b>1</b><span data-i18n="intro.fact2">KATANA</span></div>
+        <div><b>0</b><span data-i18n="intro.fact3">UMANI RIMASTI</span></div>
       </div>
       <div class="intro-actions">
-        <button id="start-btn" class="btn primary" type="button">RISVEGLIATI <span>↵</span></button>
-        <button id="ar-btn" class="btn ar" type="button">◉ REALTÀ AUMENTATA</button>
+        <button id="start-btn" class="btn primary" type="button"><span class="label" data-i18n="intro.start">RISVEGLIATI</span> <span>↵</span></button>
+        <button id="ar-btn" class="btn ar" type="button">◉ <span class="label" data-i18n="intro.ar">REALTÀ AUMENTATA</span></button>
       </div>
-      <div class="intro-foot">WASD / frecce + mouse · E katana · Spazio scatto · P pausa · R riavvia<br>Comandi touch su mobile · Audio sintetizzato · Realtà aumentata con fotocamera posteriore</div>
+      <div class="intro-lang" id="intro-lang">
+        <span data-i18n="intro.langLabel">Lingua</span>
+        <button type="button" data-set-lang="it" aria-label="Italiano">IT</button>
+        <button type="button" data-set-lang="en" aria-label="English">EN</button>
+        <button type="button" data-set-lang="fr" aria-label="Français">FR</button>
+        <button type="button" data-set-lang="es" aria-label="Español">ES</button>
+        <button type="button" data-set-lang="de" aria-label="Deutsch">DE</button>
+      </div>
+      <div class="intro-foot" data-i18n-html="intro.foot">WASD / frecce + mouse · E katana · Spazio scatto · P pausa · R riavvia<br>Comandi touch su mobile · Audio sintetizzato · Realtà aumentata con fotocamera posteriore</div>
     </div>
   </section>
 
@@ -289,31 +350,31 @@
       <p id="screen-text"></p>
       <div id="screen-stats" class="screen-stats hidden"></div>
       <div class="screen-actions">
-        <button id="resume-btn" class="btn primary" type="button">CONTINUA</button>
-        <button id="restart-btn" class="btn" type="button">RICOMINCIA</button>
-        <button id="screen-ar-btn" class="btn ar" type="button">◉ REALTÀ AUMENTATA</button>
+        <button id="resume-btn" class="btn primary" type="button" data-i18n="btn.resume">CONTINUA</button>
+        <button id="restart-btn" class="btn" type="button" data-i18n="btn.restart">RICOMINCIA</button>
+        <button id="screen-ar-btn" class="btn ar" type="button">◉ <span class="label" data-i18n="btn.ar">REALTÀ AUMENTATA</span></button>
       </div>
     </div>
   </section>
 
-  <section id="ar-view" class="ar-view hidden" aria-hidden="true" aria-label="Realtà aumentata">
+  <section id="ar-view" class="ar-view hidden" aria-hidden="true" aria-label="Realtà aumentata" data-i18n-aria="ar.viewAria">
     <video id="ar-video" playsinline muted autoplay></video>
     <div class="ar-fallback" aria-hidden="true"></div>
     <div id="ar-stage"></div>
     <header class="ar-top">
       <div>
-        <div class="kicker">Realtà aumentata · Diorama 2065</div>
-        <h3>IL DEMONE NEL TUO MONDO</h3>
+        <div class="kicker" data-i18n="ar.kicker">Realtà aumentata · Diorama 2065</div>
+        <h3 data-i18n="ar.title">IL DEMONE NEL TUO MONDO</h3>
       </div>
-      <button id="ar-close" class="btn" type="button" aria-label="Chiudi realtà aumentata">✕ CHIUDI</button>
+      <button id="ar-close" class="btn" type="button" aria-label="Chiudi realtà aumentata" data-i18n-aria="ar.closeAria">✕ <span class="label" data-i18n="ar.close">CHIUDI</span></button>
     </header>
     <footer class="ar-bottom">
-      <div id="ar-info" class="ar-info">Attivazione fotocamera…</div>
+      <div id="ar-info" class="ar-info" data-i18n="ar.activating">Attivazione fotocamera…</div>
       <div class="ar-controls">
-        <label class="ar-scale">Scala <input id="ar-scale" type="range" min="0.55" max="1.7" step="0.01" value="1" /></label>
-        <button id="ar-play" class="btn primary" type="button">GIOCA ORA <span>↵</span></button>
+        <label class="ar-scale"><span data-i18n="ar.scale">Scala</span> <input id="ar-scale" type="range" min="0.55" max="1.7" step="0.01" value="1" /></label>
+        <button id="ar-play" class="btn primary" type="button"><span class="label" data-i18n="ar.play">GIOCA ORA</span> <span>↵</span></button>
       </div>
-      <div class="ar-hint">Trascina per ruotare · Pizzica o scorri per scalare · Muovi il dispositivo per la parallasse · Esc per chiudere</div>
+      <div class="ar-hint" data-i18n="ar.hint">Trascina per ruotare · Pizzica o scorri per scalare · Muovi il dispositivo per la parallasse · Esc per chiudere</div>
     </footer>
   </section>
 
@@ -325,8 +386,8 @@
       <button id="te" data-key="KeyD" type="button">▶</button>
     </div>
     <div id="actions">
-      <button id="dash-btn" type="button">SCATTO</button>
-      <button id="slash-btn" type="button">SPADA</button>
+      <button id="dash-btn" type="button" data-i18n="touch.dash">SCATTO</button>
+      <button id="slash-btn" type="button" data-i18n="touch.slash">SPADA</button>
     </div>
   </div>
 

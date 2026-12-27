@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createSamuraiDemon, createEnemyDemon } from './models.js';
 import { ENEMY_TYPES } from './levels.js';
+import { t } from './i18n.js';
 import { asphaltTexture, sidewalkTexture, concreteFacadeTexture, glowTexture, smokeTexture, makeCanvasTexture } from './textures.js';
 
 /* =========================================================
@@ -483,7 +484,7 @@ export function initAR({ onPlay, onOpen, onClose } = {}) {
     yaw = 0.18; scale = 1;
     if (scaleInput) scaleInput.value = '1';
     root.classList.remove('has-camera', 'no-camera');
-    setInfo('Attivazione fotocamera…');
+    setInfo(t('ar.activating'));
     lastT = performance.now();
     rafId = requestAnimationFrame(loop);
     setOrientationEnabled();
@@ -499,10 +500,10 @@ export function initAR({ onPlay, onOpen, onClose } = {}) {
       video.setAttribute('playsinline', '');
       await video.play().catch(() => {});
       root.classList.add('has-camera');
-      setInfo('Trascina per ruotare · Pizzica o scorri per scalare');
+      setInfo(t('ar.cameraReady'));
     } catch (err) {
       root.classList.add('no-camera');
-      setInfo('Fotocamera non disponibile: anteprima AR su sfondo neutro. Consenti l\'accesso alla fotocamera per vedere il diorama nel mondo reale.', true);
+      setInfo(t('ar.fallback'), true);
     }
   }
 

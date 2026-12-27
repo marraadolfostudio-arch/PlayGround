@@ -5,6 +5,10 @@ import { glowTexture } from './textures.js';
 import { createWorld } from './world.js';
 import { Sound } from './audio.js';
 import { initAR } from './ar.js';
+import {
+  detectLang, getLang, setLang, t, enemyName,
+  levelName, levelTag, levelClear, applyStaticText,
+} from './i18n.js';
 
 /* =========================================================
    2065 — ULTIMO DEMONE
@@ -27,7 +31,12 @@ const dom = {
   screenStats: $('screen-stats'), screenEl: $('screen'),
   resumeBtn: $('resume-btn'), restartBtn: $('restart-btn'), screenArBtn: $('screen-ar-btn'),
   startBtn: $('start-btn'), arBtn: $('ar-btn'), arHudBtn: $('ar-hud-btn'),
+  langScreen: $('lang-screen'), introLang: $('intro-lang'),
 };
+
+// lingua iniziale: quella del browser se supportata, altrimenti italiano
+setLang(detectLang());
+applyStaticText();
 
 const PLAYER_SPEED = 5.4;
 const ATTACK_DURATION = 0.42;
@@ -191,7 +200,7 @@ function makeHealthBar(width, colorHex) {
 /* ---------------------------------------------------------
    Game state (dichiarato presto: usato dalle funzioni sotto)
    --------------------------------------------------------- */
-let state = 'intro';
+let state = 'lang';
 let levelIndex = 0;
 let currentLevel = LEVELS[0];
 let hp = 100;
@@ -323,7 +332,7 @@ function updateHUD() {
   dom.healthNum.textContent = String(Math.max(0, Math.ceil(hp)));
   document.body.dataset.low = hp > 0 && hp < 35 && state === 'playing' ? 'true' : 'false';
   dom.dashFill.style.width = (100 * (1 - clamp(dashCooldown / DASH_COOLDOWN, 0, 1))) + '%';
-  dom.dashState.textContent = dashCooldown <= 0.01 ? 'PRONTO' : 'RECUPERO';
+  dom.dashState.textContent = dashCooldown <= 0.01 ? t('hud.ready') : t('hud.recover');
   dom.remaining.textContent = String(remaining);
   pipEls.forEach((p, i) => p.classList.toggle('off', i >= remaining));
   dom.timer.textContent = fmtTime(gameTime);
@@ -351,7 +360,7 @@ function updateBossBar() {
     dom.bossBar.classList.remove('hidden');
     bossVisible = true;
   }
-  dom.bossName.textContent = boss.type.name.toUpperCase() + (boss.enraged ? ' · FURIA' : '');
+  dom.bossName.textContent = enemyName(boss.type).toUpperCase() + (boss.enraged ? ' · ' + t('boss.fury') : '');
   dom.bossFill.style.width = (clamp(boss.hp / boss.maxHp, 0, 1) * 100) + '%';
 }
 
@@ -381,7 +390,37 @@ function showScreen(cls, kicker, title, text, stats, resumeLabel) {
   }
   dom.resumeBtn.style.display = resumeLabel ? '' : 'none';
   if (resumeLabel) dom.resumeBtn.textContent = resumeLabel;
-  dom.restartBtn.textContent = resumeLabel ? 'RICOMINCIA' : 'RICOMINCIA IL VIAGGIO';
+  dom.restartBtn.textContent = resumeLabel ? t('btn.restart') : t('btn.restartJourney');
+}
+
+/* ---------------------------------------------------------
+   Lingua
+   --------------------------------------------------------- */
+function syncLangButtons() {
+  if (!dom.introLang) return;
+  dom.introLang.querySelectorAll('button[data-set-lang]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.setLang === getLang());
+  });
+}
+
+function chooseLanguage(code, { enterGame = false } = {}) {
+  setLang(code);
+  applyStaticText();
+  syncLangButtons();
+  dom.levelTag.textContent = levelTag(currentLevel);
+  dom.levelName.textContent = levelName(currentLevel);
+  dom.levelNum.textContent = String(currentLevel.id);
+  hintLast = '';
+  updateHUD();
+  updateBossBar();
+  if (enterGame) {
+    dom.langScreen.classList.add('hidden');
+    dom.langScreen.setAttribute('aria-hidden', 'true');
+    dom.intro.classList.remove('hidden');
+    dom.intro.setAttribute('aria-hidden', 'false');
+    if (state === 'lang') setState('intro');
+    snapCamera = true;
+  }
 }
 
 function clearEntities() {
@@ -460,9 +499,10 @@ function loadLevel(index) {
   hideScreen();
   hideBossBar();
 
-  dom.levelTag.textContent = currentLevel.tag;
-  dom.levelName.textContent = currentLevel.name;
+  dom.levelTag.textContent = levelTag(currentLevel);
+  dom.levelName.textContent = levelName(currentLevel);
   dom.levelNum.textContent = String(currentLevel.id);
+  syncLangButtons();
 
   buildPips(currentLevel.roster);
   let slot = 0;
@@ -501,7 +541,7 @@ function startGame() {
   clearAttackPose();
   attackCooldown = 0; attackBuffer = 0; hitSet = new Set();
   updateHUD();
-  showToast(`SETTORE ${currentLevel.id} · ${currentLevel.name.toUpperCase()}`, 2.0);
+  showToast(t('toast.sector', { id: currentLevel.id, name: levelName(currentLevel).toUpperCase() }), 2.0);
 }
 
 function nextLevel() {
@@ -514,7 +554,7 @@ function nextLevel() {
   Sound.start();
   invuln = 0.9;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  showToast(`SETTORE ${currentLevel.id} · ${currentLevel.name.toUpperCase()}`, 2.0);
+  showToast(t('toast.sector', { id: currentLevel.id, name: levelName(currentLevel).toUpperCase() }), 2.0);
 }
 
 function restartRun() {
@@ -528,7 +568,7 @@ function restartRun() {
   Sound.start();
   invuln = 0.9;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  showToast('LA CACCIA RICOMINCIA', 1.8);
+  showToast(t('toast.huntRestarts'), 1.8);
 }
 
 function togglePause(silent = false) {
@@ -536,7 +576,7 @@ function togglePause(silent = false) {
     if (!silent) Sound.ui();
     hideBossBar();
     setState('paused');
-    showScreen('pause', 'SISTEMA SOSPESO', 'PAUSA', 'La metropoli trattiene il respiro. La lama aspetta.', null, 'CONTINUA');
+    showScreen('pause', t('screen.pause.kicker'), t('screen.pause.title'), t('screen.pause.text'), null, t('btn.resume'));
   } else if (state === 'paused') {
     if (!silent) Sound.ui();
     hideScreen();
@@ -551,9 +591,8 @@ function triggerDefeat() {
   hideBossBar();
   setState('dead');
   Sound.lose();
-  showScreen('defeat', 'FINE DEL VIAGGIO', 'IL DEMONE È CADUTO',
-    'La metropoli divora anche gli ultimi sentimenti. Ma qualcosa, nell\'oscurità, ricomincia a respirare.',
-    [['DEMONI BONIFICATI', kills], ['SETTORE', `${levelIndex + 1}/${TOTAL_SECTORS}`], ['TEMPO', fmtTime(gameTime)]], null);
+  showScreen('defeat', t('screen.defeat.kicker'), t('screen.defeat.title'), t('screen.defeat.text'),
+    [[t('stats.kills'), kills], [t('stats.sector'), `${levelIndex + 1}/${TOTAL_SECTORS}`], [t('stats.time'), fmtTime(gameTime)]], null);
 }
 
 function triggerLevelClear() {
@@ -563,20 +602,18 @@ function triggerLevelClear() {
   hp = Math.min(100, hp + currentLevel.heal);
   updateHUD();
   const stats = [
-    ['DEMONI BONIFICATI', kills],
-    ['SETTORE', `${levelIndex + 1}/${TOTAL_SECTORS}`],
-    ['TEMPO', fmtTime(gameTime)],
+    [t('stats.kills'), kills],
+    [t('stats.sector'), `${levelIndex + 1}/${TOTAL_SECTORS}`],
+    [t('stats.time'), fmtTime(gameTime)],
   ];
   if (levelIndex < LEVELS.length - 1) {
     setState('levelclear');
     Sound.sectorClear();
-    showScreen('clear', `SETTORE ${currentLevel.id} BONIFICATO`, 'VIA LIBERA', currentLevel.clear, stats, 'PROSSIMO SETTORE →');
+    showScreen('clear', t('screen.clear.kicker', { id: currentLevel.id }), t('screen.clear.title'), levelClear(currentLevel), stats, t('btn.nextSector'));
   } else {
     setState('victory');
     Sound.win();
-    showScreen('victory', 'METROPOLI BONIFICATA', 'L\'ULTIMO RESPIRO',
-      'I demoni tacciono. Il virus non ha più servi. Per la prima volta da anni, il silenzio non fa paura: è solo l\'alba che arriva.',
-      stats, null);
+    showScreen('victory', t('screen.victory.kicker'), t('screen.victory.title'), t('screen.victory.text'), stats, null);
   }
 }
 
@@ -649,6 +686,7 @@ window.addEventListener('keydown', (e) => {
   if (ar && ar.isOpen()) return;
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && e.target && e.target.tagName === 'BUTTON') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (state === 'lang') return;
   keys[e.code] = true;
   if (e.repeat) return;
 
@@ -662,7 +700,7 @@ window.addEventListener('keydown', (e) => {
     case 'KeyM': {
       Sound.init();
       const m = Sound.toggleMute();
-      if (state === 'playing') showToast(m ? 'AUDIO DISATTIVATO' : 'AUDIO ATTIVATO', 1.2);
+      if (state === 'playing') showToast(m ? t('toast.audioOff') : t('toast.audioOn'), 1.2);
       break;
     }
     case 'Enter': case 'NumpadEnter':
@@ -695,6 +733,26 @@ document.addEventListener('visibilitychange', () => {
 /* ---------------------------------------------------------
    Pulsanti
    --------------------------------------------------------- */
+if (dom.langScreen) {
+  dom.langScreen.querySelectorAll('button[data-lang]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Sound.init();
+      Sound.ui();
+      chooseLanguage(btn.dataset.lang, { enterGame: true });
+    });
+  });
+}
+if (dom.introLang) {
+  dom.introLang.querySelectorAll('button[data-set-lang]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      Sound.init();
+      Sound.ui();
+      chooseLanguage(btn.dataset.setLang);
+    });
+  });
+}
 dom.startBtn.addEventListener('click', (e) => { e.stopPropagation(); Sound.init(); startGame(); });
 dom.arBtn.addEventListener('click', (e) => { e.stopPropagation(); openAR(); });
 dom.arHudBtn.addEventListener('click', (e) => { e.stopPropagation(); openAR(); });
@@ -770,8 +828,8 @@ function healPlayer(amount) {
   const before = hp;
   hp = Math.min(100, hp + amount);
   updateHUD();
-  if (hp > before) showToast(`+${Math.round(hp - before)} INTEGRITÀ`, 1.2);
-  else showToast('ANIMA ASSORBITA', 1.0);
+  if (hp > before) showToast(t('toast.integrity', { n: Math.round(hp - before) }), 1.2);
+  else showToast(t('toast.soulAbsorbed'), 1.0);
   Sound.pickup();
   spawnBurst(player.position.clone().setY(1.6), 0xffc56b, 7, 2.4);
 }
@@ -794,9 +852,9 @@ function killEnemy(e, nx, nz, crit) {
   Sound.death();
   if (e.isBoss) {
     Sound.roar();
-    showToast('IL PRIMO È CADUTO', 2.2);
+    showToast(t('toast.bossDown', { boss: enemyName(e.type).toUpperCase() }), 2.2);
   } else {
-    showToast(`${e.type.name.toUpperCase()} DISSOLTO`, 1.3);
+    showToast(t('toast.enemyDissolved', { name: enemyName(e.type).toUpperCase() }), 1.3);
   }
   updateHUD();
   if (e.isBoss) updateBossBar();
@@ -819,7 +877,7 @@ function hitEnemy(e, nx, nz) {
     .setY(1.55 * e.type.scale + 0.15);
   spawnBurst(hitPos, crit ? 0xffe3a1 : e.type.eye, crit ? 15 : 9, crit ? 6.2 : 4.8);
   shake = Math.max(shake, crit ? 0.34 : 0.2);
-  if (crit) showToast('COLPO DEVASTANTE', 0.7);
+  if (crit) showToast(t('toast.crit'), 0.7);
   Sound.hit(crit);
   if (e.isBoss) updateBossBar();
   if (e.hp <= 0) killEnemy(e, nx, nz, crit);
@@ -1054,7 +1112,7 @@ function updateEnemies(dt, time) {
       if (e.isBoss) {
         Sound.roar();
         shake = Math.max(shake, 0.45);
-        showToast('IL PRIMO SI È SVEGLIATO', 1.8);
+        showToast(t('toast.bossAwake', { boss: enemyName(e.type).toUpperCase() }), 1.8);
       }
     }
 
@@ -1068,7 +1126,7 @@ function updateEnemies(dt, time) {
       spawnRingWave(e.root.position.x, e.root.position.z, 6.5, 0xff4a24);
       Sound.roar();
       shake = Math.max(shake, 0.7);
-      showToast('IL PRIMO SI INFURIA', 1.9);
+      showToast(t('toast.bossEnraged', { boss: enemyName(e.type).toUpperCase() }), 1.9);
     }
 
     // lampeggio colpo subito
@@ -1359,7 +1417,7 @@ function updateHudTick(dt) {
   dom.timer.textContent = fmtTime(gameTime);
   const dashReady = 1 - clamp(dashCooldown / DASH_COOLDOWN, 0, 1);
   dom.dashFill.style.width = (100 * dashReady) + '%';
-  dom.dashState.textContent = dashCooldown <= 0.01 ? 'PRONTO' : 'RECUPERO';
+  dom.dashState.textContent = dashCooldown <= 0.01 ? t('hud.ready') : t('hud.recover');
 
   let best = null, bestD = Infinity;
   for (const e of enemies) {
@@ -1368,10 +1426,10 @@ function updateHudTick(dt) {
     if (d < bestD) { bestD = d; best = e; }
   }
   let text;
-  if (!best) text = 'LA METROPOLI TACE…';
-  else if (best.isBoss && best.slamWindup > 0) text = '<b>SCHIVA</b> — SCATTO ORA';
-  else if (bestD < 3.6) text = '<b>KATANA</b> — E &nbsp;·&nbsp; <b>SCATTO</b> — SPAZIO';
-  else text = `TRACCIA · ${best.type.name.toUpperCase()} A ${Math.round(bestD)} M`;
+  if (!best) text = t('hint.silence');
+  else if (best.isBoss && best.slamWindup > 0) text = t('hint.dodge');
+  else if (bestD < 3.6) text = t('hint.combat');
+  else text = t('hint.track', { name: enemyName(best.type).toUpperCase(), d: Math.round(bestD) });
 
   if (state === 'playing') {
     if (text !== hintLast) { hintLast = text; dom.hint.innerHTML = text; }
@@ -1488,7 +1546,8 @@ function tunePerformance(rawDt) {
    Main loop
    --------------------------------------------------------- */
 loadLevel(0);
-setState('intro');
+setState('lang');
+syncLangButtons();
 camera.position.set(-1.6, 4.4, -3.4);
 updateIntroCamera(0);
 
@@ -1517,7 +1576,7 @@ function frame(now) {
         victoryTimer -= dt;
         if (victoryTimer <= 0 && remaining === 0) triggerLevelClear();
       }
-    } else if (state === 'intro') {
+    } else if (state === 'intro' || state === 'lang') {
       updateIntroCamera(time);
       updateIdleEnemies(time);
       updateSparks(dt);
