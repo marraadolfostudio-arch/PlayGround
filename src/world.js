@@ -146,26 +146,193 @@ export function createWorld(scene, renderer) {
   rimLight.position.set(26, 10, 22);
   scene.add(rimLight);
 
-  // Luce del lampo: direzionale fredda, attivata a impulsi
+  /* ---------- Lampo ramificato che scende sulla strada ---------- */
   const lightningLight = new THREE.DirectionalLight(0xcfe2ff, 0);
   lightningLight.position.set(-24, 58, -42);
   scene.add(lightningLight);
   scene.add(lightningLight.target);
-  let baseHemiInt = 1.55, baseMoonInt = 2.55, baseExposure = 1.1;
-  let lightningActive = false, lightningT = 0, lightningDur = 1.1, lightningFlash = 0, lightningPulses = [];
 
-  function triggerLightning() {
+  // Luci locali: una sul punto d'impatto, una alta che accende gli edifici attorno
+  const strikeLight = new THREE.PointLight(0xc4dcff, 0, 46, 2);
+  scene.add(strikeLight);
+  const cloudLight = new THREE.PointLight(0x9dbdff, 0, 105, 2);
+  scene.add(cloudLight);
+
+  const boltGroup = new THREE.Group();
+  boltGroup.visible = false;
+  scene.add(boltGroup);
+  const boltCylGeo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
+  const boltCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending,
+    depthWrite: false, fog: false, toneMapped: false,
+  });
+  const boltGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x9fc4ff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending,
+    depthWrite: false, fog: false, toneMapped: false,
+  });
+  const boltGlowTex = glowTexture(0xcfe4ff);
+  const boltSprites = [];
+  let strikeRing = null;
+  let strikeX = 0, strikeZ = 0;
+  let baseHemiInt = 1.55, baseMoonInt = 2.55, baseExposure = 1.1;
+  let lightningActive = false, lightningT = 0, lightningDur = 1.3, lightningFlash = 0, lightningPulses = [];
+  const boltUp = new THREE.Vector3(0, 1, 0);
+
+  function addBoltSegment(a, b, radius, halo = true) {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length();
+    if (len < 0.001) return;
+    const q = new THREE.Quaternion().setFromUnitVectors(boltUp, dir.normalize());
+    const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+    const core = new THREE.Mesh(boltCylGeo, boltCoreMat);
+    core.position.copy(mid);
+    core.quaternion.copy(q);
+    core.scale.set(radius, len, radius);
+    core.frustumCulled = false;
+    core.renderOrder = 6;
+    boltGroup.add(core);
+    if (halo) {
+      const g = new THREE.Mesh(boltCylGeo, boltGlowMat);
+      g.position.copy(mid);
+      g.quaternion.copy(q);
+      g.scale.set(radius * 4.4, len, radius * 4.4);
+      g.frustumCulled = false;
+      g.renderOrder = 5;
+      boltGroup.add(g);
+    }
+  }
+
+  function addBoltPointGlow(x, y, z, scale, opacity) {
+    const mat = new THREE.SpriteMaterial({
+      map: boltGlowTex, color: 0xffffff, transparent: true, opacity,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(x, y, z);
+    sp.scale.setScalar(scale);
+    boltGroup.add(sp);
+    boltSprites.push(sp);
+  }
+
+  function spawnBoltBranch(start, dx, dy, dz, length, radius, depth) {
+    const d = new THREE.Vector3(dx, dy, dz).normalize();
+    const segs = Math.max(3, Math.round(length / 1.7));
+    let prev = start.clone();
+    for (let i = 1; i <= segs; i++) {
+      const step = length / segs;
+      const t = i / segs;
+      const p = new THREE.Vector3(
+        prev.x + d.x * step + (Math.random() - 0.5) * 1.7,
+        Math.max(0.07, prev.y + d.y * step + (Math.random() - 0.5) * 0.9 - 0.12),
+        prev.z + d.z * step + (Math.random() - 0.5) * 1.3
+      );
+      addBoltSegment(prev, p, radius * (1 - t * 0.55), true);
+      if (depth < 2 && i < segs && Math.random() < 0.62) {
+        const a = Math.random() * TAU;
+        const l2 = length * (0.28 + Math.random() * 0.3);
+        spawnBoltBranch(p, Math.cos(a) * 0.85 + d.x * 0.5, -0.62 - Math.random() * 0.3, Math.sin(a) * 0.85 + d.z * 0.5, l2, radius * 0.58, depth + 1);
+      }
+      prev = p;
+      if (p.y <= 0.09 && Math.random() < 0.7) break;
+    }
+  }
+
+  function buildLightningBolt(playerPos) {
+    for (let i = boltGroup.children.length - 1; i >= 0; i--) {
+      const ch = boltGroup.children[i];
+      boltGroup.remove(ch);
+      if (ch.isSprite) ch.material.dispose();
+    }
+    boltSprites.length = 0;
+    const px = playerPos ? playerPos.x : 0;
+    const sx = Math.max(-54, Math.min(54, px + (Math.random() * 2 - 1) * 21));
+    const sz = -8.2 + Math.random() * 12.6;
+    strikeX = sx; strikeZ = sz;
+
+    const topX = Math.max(-64, Math.min(64, sx + (Math.random() - 0.5) * 20));
+    const topZ = sz - 9 - Math.random() * 12;
+    const segs = 20;
+    const main = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const jitter = 4.4 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.92) + 0.5;
+      const x = topX + (sx - topX) * t + (i === 0 || i === segs ? 0 : (Math.random() - 0.5) * jitter);
+      const z = topZ + (sz - topZ) * t + (i === 0 || i === segs ? 0 : (Math.random() - 0.5) * jitter * 0.75);
+      const y = 54 * (1 - t);
+      main.push(new THREE.Vector3(x, Math.max(0.06, y), z));
+    }
+    for (let i = 0; i < main.length - 1; i++) {
+      const t = i / (main.length - 1);
+      addBoltSegment(main[i], main[i + 1], 0.11 * (1 - t * 0.38), true);
+    }
+
+    // ramificazioni: molte partono in basso, così restano visibili sopra la strada
+    const branchAnchors = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    let branches = 0;
+    for (const idx of branchAnchors) {
+      const p = main[idx];
+      if (p.y < 1.2) continue;
+      const nearGround = p.y < 15;
+      const chance = nearGround ? 0.78 : 0.42;
+      if (Math.random() > chance) continue;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const dx = side * (0.45 + Math.random() * 0.85);
+      const dz = (Math.random() - 0.5) * 1.05;
+      const dy = -(0.55 + Math.random() * 0.55);
+      const len = p.y < 12 ? 3.6 + Math.random() * 6.2 : 5 + Math.random() * 8;
+      spawnBoltBranch(p, dx, dy, dz, len, 0.055, 0);
+      branches++;
+      if (branches >= 11) break;
+    }
+    // un paio di rami lunghi che scendono fino a terra
+    const groundBranches = 2 + Math.floor(Math.random() * 2);
+    for (let k = 0; k < groundBranches; k++) {
+      const idx = 14 + Math.floor(Math.random() * 5);
+      const p = main[Math.min(main.length - 1, idx)];
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const tx = sx + side * (2.2 + Math.random() * 6.5);
+      const tz = sz + (Math.random() - 0.5) * 5.5;
+      const midP = new THREE.Vector3((p.x + tx) / 2 + (Math.random() - 0.5) * 2, p.y * 0.45, (p.z + tz) / 2 + (Math.random() - 0.5) * 2);
+      const endP = new THREE.Vector3(tx, 0.07, tz);
+      addBoltSegment(p, midP, 0.05, true);
+      addBoltSegment(midP, endP, 0.032, true);
+      spawnBoltBranch(midP, (Math.random() - 0.5) * 1.2, -0.7, (Math.random() - 0.5) * 1.2, 2.4 + Math.random() * 2.2, 0.026, 2);
+      addBoltPointGlow(tx, 0.25, tz, 2.4, 0.5);
+    }
+
+    addBoltPointGlow(sx, 0.7, sz, 7.5, 0.7);
+    addBoltPointGlow(sx, 5.0, sz, 5.2, 0.28);
+    addBoltPointGlow(sx - 1.5, 11.0, sz, 6.4, 0.2);
+
+    if (!strikeRing) {
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xcfe4ff, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false,
+      });
+      strikeRing = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.0, 56), ringMat);
+      strikeRing.rotation.x = -Math.PI / 2;
+      strikeRing.renderOrder = 6;
+      scene.add(strikeRing);
+    }
+    strikeRing.position.set(sx, 0.065, sz);
+    strikeRing.material.opacity = 0;
+  }
+
+  function triggerLightning(playerPos) {
     lightningActive = true;
     lightningT = 0;
-    lightningDur = 1.0 + Math.random() * 0.25;
-    lightningPulses = [{ t: 0, w: 0.075, a: 1 }];
-    let pt = 0.11 + Math.random() * 0.07;
+    lightningPulses = [{ t: 0, w: 0.1, a: 1 }];
+    let pt = 0.15 + Math.random() * 0.08;
     const extra = 2 + Math.floor(Math.random() * 2);
     for (let i = 0; i < extra; i++) {
-      lightningPulses.push({ t: pt, w: 0.035 + Math.random() * 0.055, a: 0.5 + Math.random() * 0.4 });
-      pt += 0.07 + Math.random() * 0.16;
+      lightningPulses.push({ t: pt, w: 0.04 + Math.random() * 0.06, a: 0.6 + Math.random() * 0.4 });
+      pt += 0.09 + Math.random() * 0.2;
     }
-    lightningDur = Math.min(1.25, pt + 0.3);
+    lightningDur = Math.min(1.45, pt + 0.42);
+    buildLightningBolt(playerPos);
+    strikeLight.position.set(strikeX, 3.2, strikeZ);
+    cloudLight.position.set(strikeX, 17, strikeZ - 3);
+    boltGroup.visible = true;
   }
 
   function updateLightning(dt) {
@@ -180,8 +347,7 @@ export function createWorld(scene, renderer) {
           const d = Math.abs(lightningT - p.t);
           if (d < p.w) f = Math.max(f, p.a * (1 - d / p.w));
         }
-        // bagliore residuo che si spegne lentamente
-        f = Math.max(f, 0.14 * Math.max(0, 1 - lightningT / lightningDur));
+        f = Math.max(f, 0.16 * Math.max(0, 1 - lightningT / lightningDur));
         lightningFlash = Math.min(1, f);
       }
     } else if (lightningFlash > 0) {
@@ -189,10 +355,20 @@ export function createWorld(scene, renderer) {
     }
     const f = lightningFlash;
     skyUniforms.uFlash.value = f;
-    lightningLight.intensity = f * 9.5;
-    hemi.intensity = baseHemiInt * (1 + f * 1.7);
+    lightningLight.intensity = f * 11;
+    strikeLight.intensity = f * 480;
+    cloudLight.intensity = f * 720;
+    hemi.intensity = baseHemiInt * (1 + f * 1.5);
     moonLight.intensity = baseMoonInt * (1 + f * 0.8);
-    renderer.toneMappingExposure = baseExposure + f * 0.5;
+    renderer.toneMappingExposure = baseExposure + f * 0.42;
+    boltGroup.visible = f > 0.015 && boltGroup.children.length > 0;
+    boltCoreMat.opacity = Math.min(1, 0.25 + f * 1.15);
+    boltGlowMat.opacity = 0.1 + f * 0.42;
+    if (strikeRing) {
+      const k = lightningActive ? Math.min(1, lightningT / Math.max(0.2, lightningDur * 0.65)) : 1;
+      strikeRing.scale.setScalar(1 + k * 7.5);
+      strikeRing.material.opacity = lightningActive ? f * 0.85 * (1 - k * 0.75) : 0;
+    }
   }
 
   /* ---------- Materiali condivisi ---------- */
@@ -364,6 +540,162 @@ export function createWorld(scene, renderer) {
       const bh = (side === 'north' && cx > -14 && cx < 14) ? r(8.2, 10.8) : h;
       addBuilding(side, cx, w, bh, d, i++);
       x += w + r(0.25, 1.5);
+    }
+  }
+
+  /* ---------- Muri degli edifici distruggibili ---------- */
+  const wallSegments = [];
+  const wallDebris = [];
+  const wallChunkGeo = new THREE.BoxGeometry(1, 1, 1);
+  const wallGlassMats = [
+    new THREE.MeshStandardMaterial({ color: 0x0d1a25, roughness: 0.25, metalness: 0.7, envMapIntensity: 1.1 }),
+    new THREE.MeshBasicMaterial({ color: 0xd8844a, toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: 0x5bb6c8, toneMapped: false }),
+  ];
+  const wallRecessMat = new THREE.MeshStandardMaterial({ color: 0x07090d, roughness: 0.98, metalness: 0.05 });
+  {
+    for (const side of [-1, 1]) {
+      let wx = -78;
+      let wi = 0;
+      while (wx < 78) {
+        const ww = 6.2 + r(0, 0.9);
+        const wh = 5.4 + r(0, 2.3);
+        const cx = wx + ww / 2;
+        const mat = buildingMats[Math.floor(r(0, buildingMats.length))];
+        const g = new THREE.Group();
+        world.add(g);
+
+        // pannello del muro
+        const panel = meshOf(new THREE.BoxGeometry(ww, wh, 0.5), mat, g, cx, wh / 2, side * 15.48);
+        panel.userData.wallPanel = true;
+        // nicchia buia rivelata dopo la distruzione
+        const recess = meshOf(new THREE.PlaneGeometry(ww * 0.96, wh * 0.94), wallRecessMat, g, cx, wh / 2, side * 15.29, false);
+        recess.rotation.y = side < 0 ? 0 : Math.PI;
+        recess.receiveShadow = false;
+        // cornicione superiore
+        meshOf(new THREE.BoxGeometry(ww + 0.16, 0.3, 0.62), M.concrete, g, cx, wh + 0.12, side * 15.46);
+        // finestra sulla facciata
+        const glassMat = (wi + (side > 0 ? 1 : 0)) % 5 === 0
+          ? wallGlassMats[1 + ((wi + (side > 0 ? 1 : 0)) % 4 === 0 ? 1 : 0)]
+          : wallGlassMats[0];
+        const windowMesh = meshOf(new THREE.PlaneGeometry(1.5, 1.85), glassMat, g, cx + (rnd() < 0.5 ? -ww * 0.22 : ww * 0.22), 3.05, side * 15.215, false);
+        windowMesh.rotation.y = side < 0 ? 0 : Math.PI;
+        windowMesh.receiveShadow = false;
+        const frameTop = meshOf(new THREE.BoxGeometry(1.76, 0.14, 0.2), M.concrete, g, windowMesh.position.x, 4.04, side * 15.25, false);
+        frameTop.castShadow = false;
+
+        wallSegments.push({
+          x: cx, z: side * 15.48, w: ww, h: wh, side, group: g, panelMat: mat,
+          broken: false, index: wi,
+        });
+        wx += ww + r(0.12, 0.35);
+        wi++;
+      }
+    }
+  }
+
+  function spawnWallDebris(seg) {
+    const side = seg.side;
+    const dir = -side; // verso la strada
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const sx = r(0.5, 1.7), sy = r(0.35, 1.2), sz = r(0.35, 0.8);
+      const chunk = new THREE.Mesh(wallChunkGeo, seg.panelMat);
+      chunk.position.set(
+        seg.x + r(-seg.w * 0.42, seg.w * 0.42),
+        r(1.0, seg.h * 0.9),
+        side * 15.48 + r(-0.25, 0.25)
+      );
+      chunk.scale.set(sx, sy, sz);
+      chunk.rotation.set(r(0, TAU), r(0, TAU), r(0, TAU));
+      chunk.castShadow = true;
+      scene.add(chunk);
+      wallDebris.push({
+        mesh: chunk,
+        vx: r(-2.6, 2.6) + dir * r(1.2, 4.8),
+        vy: r(2.2, 6.2),
+        vz: dir * r(3.4, 7.8),
+        rx: r(-6, 6), ry: r(-5, 5), rz: r(-6, 6),
+        life: 0, max: 4.4,
+      });
+    }
+    // polvere
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: smokeTexture(), color: 0x9a948c, transparent: true, opacity: 0.42, depthWrite: false,
+      });
+      const dust = new THREE.Sprite(mat);
+      dust.position.set(seg.x + r(-seg.w * 0.35, seg.w * 0.35), r(1.2, 3.2), side * (14.6 + r(-0.2, 0.7)));
+      const sc = r(3.0, 5.2);
+      dust.scale.setScalar(sc);
+      scene.add(dust);
+      wallDebris.push({
+        mesh: dust, dust: true, mat, baseScale: sc,
+        vx: r(-0.5, 0.5), vy: r(0.6, 1.4), vz: dir * r(0.8, 2.0),
+        life: 0, max: 1.9,
+      });
+    }
+  }
+
+  function breakWallsNear(x, z, radius) {
+    let broken = 0;
+    for (const seg of wallSegments) {
+      if (seg.broken) continue;
+      const dx = Math.max(0, Math.abs(x - seg.x) - seg.w * 0.5);
+      const dz = Math.abs(z - seg.z);
+      if (Math.hypot(dx, dz) <= radius) {
+        seg.broken = true;
+        seg.group.visible = false;
+        spawnWallDebris(seg);
+        broken++;
+      }
+    }
+    return broken;
+  }
+
+  function resetWalls() {
+    for (const seg of wallSegments) {
+      seg.broken = false;
+      seg.group.visible = true;
+    }
+    for (const d of wallDebris) {
+      scene.remove(d.mesh);
+      if (d.dust && d.mat) d.mat.dispose();
+    }
+    wallDebris.length = 0;
+  }
+
+  function updateWallDebris(dt) {
+    for (let i = wallDebris.length - 1; i >= 0; i--) {
+      const d = wallDebris[i];
+      d.life += dt;
+      if (d.dust) {
+        d.mesh.position.x += d.vx * dt;
+        d.mesh.position.y += d.vy * dt;
+        d.mesh.position.z += d.vz * dt;
+        const k = Math.min(1, d.life / d.max);
+        d.mat.opacity = 0.42 * (1 - k);
+        d.mesh.scale.setScalar(d.baseScale * (1 + k * 1.1));
+      } else {
+        d.vy -= 13 * dt;
+        d.mesh.position.x += d.vx * dt;
+        d.mesh.position.y += d.vy * dt;
+        d.mesh.position.z += d.vz * dt;
+        d.mesh.rotation.x += d.rx * dt;
+        d.mesh.rotation.y += d.ry * dt;
+        d.mesh.rotation.z += d.rz * dt;
+        if (d.mesh.position.y < 0.32) {
+          d.mesh.position.y = 0.32;
+          d.vy *= -0.32;
+          d.vx *= 0.62; d.vz *= 0.62;
+          d.rx *= 0.5; d.ry *= 0.5; d.rz *= 0.5;
+        }
+      }
+      if (d.life >= d.max) {
+        scene.remove(d.mesh);
+        if (d.dust && d.mat) d.mat.dispose();
+        wallDebris.splice(i, 1);
+      }
     }
   }
 
@@ -990,10 +1322,14 @@ export function createWorld(scene, renderer) {
     updateEnv(atmo);
   }
 
-  const levelGroups = { 2: groupCrash, 3: groupQuarantine, 4: groupCore };
-  function setLevel(levelId) {
-    for (const key of Object.keys(levelGroups)) levelGroups[key].visible = false;
-    if (levelGroups[levelId]) levelGroups[levelId].visible = true;
+  const envGroups = { crash: groupCrash, quarantine: groupQuarantine, core: groupCore };
+  const idToEnv = { 1: 'street', 2: 'crash', 3: 'quarantine', 4: 'core' };
+  function setLevel(levelOrEnv) {
+    let env = 'street';
+    if (typeof levelOrEnv === 'string') env = levelOrEnv;
+    else if (levelOrEnv && typeof levelOrEnv === 'object' && levelOrEnv.env) env = levelOrEnv.env;
+    else if (levelOrEnv !== undefined) env = idToEnv[levelOrEnv] || 'street';
+    for (const key of Object.keys(envGroups)) envGroups[key].visible = (key === env);
   }
 
   /* ---------- Qualità adattiva ---------- */
@@ -1057,6 +1393,7 @@ export function createWorld(scene, renderer) {
     moonLight.target.updateMatrixWorld();
 
     updateLightning(dt);
+    updateWallDebris(dt);
     lightningLight.position.set(playerPos.x - 24, 58, playerPos.z - 42);
     lightningLight.target.position.set(playerPos.x, 0, playerPos.z);
     lightningLight.target.updateMatrixWorld();
@@ -1064,10 +1401,17 @@ export function createWorld(scene, renderer) {
 
   return {
     applyAtmosphere, setLevel, update, setLowPower, setUltraLow,
-    triggerLightning,
+    triggerLightning, breakWallsNear, resetWalls,
     get lightningFlash() { return lightningFlash; },
     get lowPower() { return lowPower; },
     get ultraLow() { return ultraLow; },
+    get wallStats() {
+      let broken = 0;
+      for (const seg of wallSegments) if (seg.broken) broken++;
+      return { total: wallSegments.length, broken };
+    },
+    get wallSegments() { return wallSegments; },
+    get lightningStrike() { return { x: strikeX, z: strikeZ, active: lightningActive }; },
     moonLight,
     lightningLight,
   };

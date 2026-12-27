@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
-import { createSamuraiDemon, createEnemyDemon } from './models.js';
-import { LEVELS, SPAWN_SLOTS, BOSS_SLOT, getEnemyType } from './levels.js';
+import { createSamuraiDemon, createEnemyDemon, createArmorPickup } from './models.js';
+import { LEVELS, SPAWN_SLOTS, BOSS_SLOT, getEnemyType, ARMOR_CHARGES } from './levels.js';
 import { glowTexture } from './textures.js';
 import { createWorld } from './world.js';
 import { Sound } from './audio.js';
@@ -24,6 +24,7 @@ const dom = {
   app: $('app'), intro: $('intro'), hud: $('hud'),
   remaining: $('remaining'), pips: $('pips'), timer: $('timer'),
   healthFill: $('health-fill'), healthNum: $('health-num'), dashFill: $('dash-fill'), dashState: $('dash-state'),
+  armorFill: $('armor-fill'), armorNum: $('armor-num'), armorRow: $('armor-row'),
   hint: $('hint'), toast: $('toast'), hurt: $('hurt'), lightning: $('lightning'),
   levelTag: $('level-tag'), levelName: $('level-name'), levelNum: $('level-num'),
   bossBar: $('boss-bar'), bossName: $('boss-name'), bossFill: $('boss-fill'),
@@ -228,6 +229,11 @@ let hurtFlash = 0;
 let toastT = 0;
 let hintLast = '';
 let lightningClock = 0;
+let armorCharges = 0;
+let armorFlash = 0;
+let armorPickup = null;
+let wallsSmashed = 0;
+let giantAlerted = false;
 let snapCamera = true;
 let headYaw = 0;
 let deathCinematic = 0;
@@ -255,8 +261,11 @@ let shadowTick = 0;
    Creazione nemici
    --------------------------------------------------------- */
 function createEnemy(typeId, x, z, opts = {}) {
-  const type = getEnemyType(typeId);
+  const baseType = getEnemyType(typeId);
   const level = LEVELS[levelIndex];
+  const isGiant = !!(baseType.giant && level.giant);
+  const effScale = isGiant ? level.giant.scale : baseType.scale;
+  const type = effScale !== baseType.scale ? { ...baseType, scale: effScale } : baseType;
   const model = createEnemyDemon(type);
   const root = model.root;
   root.position.set(x, 0, z);
@@ -264,7 +273,8 @@ function createEnemy(typeId, x, z, opts = {}) {
   scene.add(root);
 
   const hpMul = opts.hpMul !== undefined ? opts.hpMul : level.hpMul;
-  const maxHp = Math.max(1, Math.round(type.hp * hpMul));
+  const baseHp = isGiant ? level.giant.hp : type.hp;
+  const maxHp = Math.max(1, Math.round(baseHp * (isGiant ? 1 : type.boss ? Math.min(hpMul, 1.9) : hpMul)));
   const ringMat = new THREE.MeshBasicMaterial({
     color: type.eye, transparent: true, opacity: 0, side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
@@ -275,11 +285,12 @@ function createEnemy(typeId, x, z, opts = {}) {
   ring.visible = false;
   root.add(ring);
 
+  const slamRadius = isGiant ? 5.0 + type.scale * 0.72 : type.boss ? 5.4 : 0;
   const e = {
-    type, model, root, hp: maxHp, maxHp, isBoss: !!type.boss,
+    type, model, root, hp: maxHp, maxHp, isBoss: !!type.boss, isGiant,
     baseScale: type.scale,
-    dmg: type.dmg * (type.boss ? Math.min(level.dmgMul, 1.35) : level.dmgMul),
-    speed: type.speed * level.speedMul,
+    dmg: isGiant ? level.giant.dmg : type.dmg * (type.boss ? Math.min(level.dmgMul, 1.5) : level.dmgMul),
+    speed: isGiant ? level.giant.speed : type.speed * level.speedMul,
     dead: false, removed: false, deathT: 0,
     knock: new THREE.Vector3(),
     aggro: false, cooldown: rand(0.3, 1.1), stun: 0, windup: 0, windupMax: 0.5,
@@ -287,11 +298,12 @@ function createEnemy(typeId, x, z, opts = {}) {
     home: { x, z }, homeYaw: root.rotation.y,
     hbY: model.height - 0.2,
     ring, ringMat,
-    slamCd: type.boss ? 3.4 : 0, slamWindup: 0, slamWindupMax: 0.7, slamRadius: 5.4,
+    slamCd: isGiant ? rand(2.4, 4.0) : type.boss ? 3.4 : 0,
+    slamWindup: 0, slamWindupMax: 0.7, slamRadius,
     enraged: false,
   };
 
-  const hb = makeHealthBar(type.boss ? 2.6 : 1.15, type.bar);
+  const hb = makeHealthBar(isGiant ? 1.9 : type.boss ? 2.6 : 1.15, type.bar);
   hb.group.position.set(x, e.hbY, z);
   hb.group.visible = false;
   scene.add(hb.group);
@@ -333,6 +345,12 @@ function updateHUD() {
   dom.healthFill.style.width = clamp(hp, 0, 100) + '%';
   dom.healthNum.textContent = String(Math.max(0, Math.ceil(hp)));
   document.body.dataset.low = hp > 0 && hp < 35 && state === 'playing' ? 'true' : 'false';
+  if (dom.armorFill) {
+    dom.armorFill.style.width = (100 * clamp(armorCharges / ARMOR_CHARGES, 0, 1)) + '%';
+    dom.armorNum.textContent = armorCharges > 0 ? `${armorCharges}/${ARMOR_CHARGES}` : '—';
+    if (dom.armorRow) dom.armorRow.classList.toggle('empty', armorCharges <= 0);
+    document.body.dataset.armor = armorCharges > 0 ? 'true' : 'false';
+  }
   dom.dashFill.style.width = (100 * (1 - clamp(dashCooldown / DASH_COOLDOWN, 0, 1))) + '%';
   dom.dashState.textContent = dashCooldown <= 0.01 ? t('hud.ready') : t('hud.recover');
   dom.remaining.textContent = String(remaining);
@@ -431,6 +449,10 @@ function clearEntities() {
     if (e.hb) scene.remove(e.hb);
   }
   enemies.length = 0;
+  if (armorPickup) {
+    scene.remove(armorPickup.group);
+    armorPickup = null;
+  }
   for (const p of pickups) scene.remove(p.group);
   pickups.length = 0;
   for (const w of waves) {
@@ -465,9 +487,12 @@ function loadLevel(index) {
   clearEntities();
 
   world.applyAtmosphere(currentLevel.atmo);
-  world.setLevel(currentLevel.id);
+  world.setLevel(currentLevel);
+  world.resetWalls();
 
   // reset del giocatore
+  armorCharges = 0; armorFlash = 0; wallsSmashed = 0; giantAlerted = false;
+  hero.armorShell.visible = false;
   player.position.set(PLAYER_SPAWN.x, 0, PLAYER_SPAWN.z);
   player.rotation.y = Math.PI;
   hero.rig.position.set(0, 0, 0);
@@ -512,12 +537,21 @@ function loadLevel(index) {
     const type = getEnemyType(id);
     if (type.boss) {
       createEnemy(id, BOSS_SLOT[0], BOSS_SLOT[1], { yaw: 0 });
+    } else if (type.giant) {
+      // i colossi partono lungo il lato nord, davanti alla telecamera e vicini ai muri
+      const side = slot % 2 === 0 ? -1 : 1;
+      const gx = side * (16 + ((slot * 11 + levelIndex * 5) % 28));
+      const gz = -(8.0 + ((slot + levelIndex) % 3) * 0.85);
+      slot++;
+      createEnemy(id, gx, gz, { yaw: side > 0 ? Math.PI : 0 });
     } else {
       const [sx, sz] = SPAWN_SLOTS[slot % SPAWN_SLOTS.length];
       slot++;
       createEnemy(id, sx + rand(-0.7, 0.7), sz + rand(-0.7, 0.7));
     }
   });
+  // una corazza in ogni settore dal quinto in poi
+  if (currentLevel.armor) spawnArmorPickup();
   remaining = enemies.length;
 
   updateHUD();
@@ -837,6 +871,81 @@ function healPlayer(amount) {
   spawnBurst(player.position.clone().setY(1.6), 0xffc56b, 7, 2.4);
 }
 
+/* ---------------------------------------------------------
+   Corazza — pickup lungo il percorso, 10 colpi assorbiti
+   --------------------------------------------------------- */
+function spawnArmorPickup() {
+  if (armorPickup) {
+    scene.remove(armorPickup.group);
+    armorPickup = null;
+  }
+  armorPickup = createArmorPickup();
+  const side = levelIndex % 2 === 0 ? -1 : 1;
+  const ax = side * (16 + ((levelIndex * 9) % 28));
+  const az = 0.4 + ((levelIndex + 1) % 3) * 1.55;
+  armorPickup.group.position.set(ax, 1.55, az);
+  scene.add(armorPickup.group);
+}
+
+function equipArmor() {
+  armorCharges = ARMOR_CHARGES;
+  armorFlash = 1;
+  hero.armorShell.visible = true;
+  spawnBurst(player.position.clone().setY(1.7), 0x8fe8f5, 18, 3.6);
+  spawnRingWave(player.position.x, player.position.z, 2.6, 0x7fe6ff);
+  Sound.armor();
+  showToast(t('toast.armorEquipped', { n: ARMOR_CHARGES }), 1.8);
+  updateHUD();
+}
+
+function updateArmorPickup(dt, time) {
+  if (!armorPickup) return;
+  const p = armorPickup.group;
+  p.position.y = 1.5 + Math.sin(time * 2.2) * 0.16;
+  armorPickup.inner.rotation.y += dt * 1.15;
+  armorPickup.ring.rotation.z += dt * 0.65;
+  armorPickup.ring2.rotation.z -= dt * 0.95;
+  const pulse = 0.72 + Math.sin(time * 3.4) * 0.14;
+  armorPickup.glowMat.opacity = 0.55 + Math.sin(time * 3.4) * 0.16;
+  armorPickup.glow.scale.setScalar(3.0 + Math.sin(time * 3.4) * 0.35);
+  armorPickup.ringMat.opacity = 0.5 + pulse * 0.2;
+  armorPickup.ring2Mat.opacity = 0.26 + pulse * 0.14;
+  const dx = player.position.x - p.position.x;
+  const dz = player.position.z - p.position.z;
+  if (state === 'playing' && Math.hypot(dx, dz) < 1.55) {
+    scene.remove(p);
+    armorPickup = null;
+    equipArmor();
+  }
+}
+
+function smashWallsFrom(x, z, radius) {
+  const n = world.breakWallsNear(x, z, radius);
+  if (n > 0) {
+    wallsSmashed += n;
+    shake = Math.max(shake, 0.72);
+    spawnBurst(new THREE.Vector3(x, 2.2, z), 0xcfc6b8, 22, 6.4);
+    Sound.rubble();
+    showToast(t('toast.wallSmashed'), 1.25);
+  }
+  return n;
+}
+
+function updateArmorFx(time) {
+  if (armorCharges > 0) {
+    hero.armorShell.visible = true;
+    const f = clamp(armorFlash, 0, 1);
+    hero.armorFieldMat.opacity = 0.11 + Math.sin(time * 4.2) * 0.035 + f * 0.36;
+    hero.armorShieldMat.emissiveIntensity = 0.72 + Math.sin(time * 3.1) * 0.12 + f * 2.2;
+    hero.armorTrimMat.emissiveIntensity = 0.5 + f * 1.8;
+    hero.armorGlowRing.material.opacity = 0.22 + Math.sin(time * 4.2) * 0.07 + f * 0.62;
+    hero.armorShell.scale.setScalar(1 + f * 0.06);
+  } else {
+    hero.armorShell.visible = false;
+    armorFlash = 0;
+  }
+}
+
 function killEnemy(e, nx, nz, crit) {
   e.dead = true;
   e.deathT = 0;
@@ -847,15 +956,18 @@ function killEnemy(e, nx, nz, crit) {
   const center = e.root.position.clone().setY(1.45 * e.type.scale);
   spawnBurst(center, e.type.eye, crit ? 22 : 16, e.isBoss ? 9 : 6.5);
   spawnBurst(center, 0xffd27a, 8, 4.2);
-  spawnSoul(e.root.position, e.isBoss ? 5 : (e.type.scale > 1.25 ? 2 : 1));
+  spawnSoul(e.root.position, e.isBoss ? 5 : e.isGiant ? 4 : (e.type.scale > 1.25 ? 2 : 1));
   kills++;
   levelKills++;
   remaining = Math.max(0, remaining - 1);
-  shake = Math.max(shake, e.isBoss ? 0.8 : 0.3);
+  shake = Math.max(shake, e.isBoss ? 0.8 : e.isGiant ? 0.62 : 0.3);
   Sound.death();
   if (e.isBoss) {
     Sound.roar();
     showToast(t('toast.bossDown', { boss: enemyName(e.type).toUpperCase() }), 2.2);
+  } else if (e.isGiant) {
+    Sound.roar();
+    showToast(t('toast.giantDown', { name: enemyName(e.type).toUpperCase() }), 1.8);
   } else {
     showToast(t('toast.enemyDissolved', { name: enemyName(e.type).toUpperCase() }), 1.3);
   }
@@ -905,16 +1017,44 @@ function trySwordHit() {
 
 function damagePlayer(amount, sourcePos) {
   if (state !== 'playing' || invuln > 0) return;
+  const dx = player.position.x - sourcePos.x, dz = player.position.z - sourcePos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const knock = armorCharges > 0 ? 0.4 : 0.75;
+
+  // La corazza assorbe completamente il colpo e perde una carica.
+  if (armorCharges > 0) {
+    armorCharges -= 1;
+    armorFlash = 1;
+    invuln = 0.55;
+    shake = Math.max(shake, 0.3);
+    player.position.x += (dx / d) * knock;
+    player.position.z += (dz / d) * knock;
+    player.position.x = clamp(player.position.x, BOUNDS.xMin, BOUNDS.xMax);
+    player.position.z = clamp(player.position.z, BOUNDS.zMin, BOUNDS.zMax);
+    spawnBurst(player.position.clone().setY(1.75), 0x8fe8f5, 10, 4.2);
+    if (armorCharges === 0) {
+      hero.armorShell.visible = false;
+      spawnBurst(player.position.clone().setY(1.6), 0xbff4ff, 24, 5.6);
+      spawnRingWave(player.position.x, player.position.z, 3.4, 0x7fe6ff);
+      Sound.armorBreak();
+      showToast(t('toast.armorBroken'), 1.7);
+      shake = Math.max(shake, 0.55);
+    } else {
+      Sound.armorHit();
+      showToast(t('toast.armorHit', { n: armorCharges }), 1.0);
+    }
+    updateHUD();
+    return;
+  }
+
   const dmg = Math.round(amount * rand(0.9, 1.1));
   hp = Math.max(0, hp - dmg);
   invuln = 0.55;
   hurtFlash = 1;
   shake = Math.max(shake, 0.46);
   Sound.hurt();
-  const dx = player.position.x - sourcePos.x, dz = player.position.z - sourcePos.z;
-  const d = Math.hypot(dx, dz) || 1;
-  player.position.x += (dx / d) * 0.75;
-  player.position.z += (dz / d) * 0.75;
+  player.position.x += (dx / d) * knock;
+  player.position.z += (dz / d) * knock;
   player.position.x = clamp(player.position.x, BOUNDS.xMin, BOUNDS.xMax);
   player.position.z = clamp(player.position.z, BOUNDS.zMin, BOUNDS.zMax);
   spawnBurst(player.position.clone().setY(1.7), 0xff4b35, 6, 3.4);
@@ -1108,7 +1248,7 @@ function updateEnemies(dt, time) {
     const dist = Math.hypot(dx, dz) || 0.001;
     const nx = dx / dist, nz = dz / dist;
 
-    if (!e.aggro && state === 'playing' && dist < (e.isBoss ? 30 : 16.5)) {
+    if (!e.aggro && state === 'playing' && dist < (e.isBoss ? 30 : e.isGiant ? 22 : 16.5)) {
       e.aggro = true;
       e.hb.visible = true;
       e.cooldown = Math.min(e.cooldown, 0.45);
@@ -1116,6 +1256,11 @@ function updateEnemies(dt, time) {
         Sound.roar();
         shake = Math.max(shake, 0.45);
         showToast(t('toast.bossAwake', { boss: enemyName(e.type).toUpperCase() }), 1.8);
+      } else if (e.isGiant && !giantAlerted) {
+        giantAlerted = true;
+        Sound.roar();
+        shake = Math.max(shake, 0.32);
+        showToast(t('toast.giantAwake', { name: enemyName(e.type).toUpperCase() }), 1.8);
       }
     }
 
@@ -1180,7 +1325,11 @@ function updateEnemies(dt, time) {
         spawnRingWave(e.root.position.x, e.root.position.z, e.slamRadius, e.enraged ? 0xff4a24 : e.type.eye);
         spawnBurst(e.root.position.clone().setY(0.3), 0xff8a4a, 20, 7);
         if (Math.hypot(px - e.root.position.x, pz - e.root.position.z) < e.slamRadius + 0.25) {
-          damagePlayer(e.dmg * 1.2, e.root.position);
+          damagePlayer(e.dmg * (e.isGiant ? 1.1 : 1.2), e.root.position);
+        }
+        if (e.isGiant) {
+          // i colossi abbattono i muri degli edifici con lo schianto
+          smashWallsFrom(e.root.position.x, e.root.position.z, e.slamRadius + 4.2);
         }
         e.cooldown = Math.max(e.cooldown, 0.65);
       }
@@ -1209,19 +1358,20 @@ function updateEnemies(dt, time) {
         e.ring.visible = false;
         m.rig.rotation.x = 0.32;
         m.rig.position.y = 0;
-        e.cooldown = rand(1.08, 1.5) * (e.enraged ? 0.74 : 1);
-        e.lunge = 0.22;
-        if (dist < 2.15 + e.type.scale * 0.4) damagePlayer(e.dmg, e.root.position);
+        e.cooldown = rand(1.08, 1.5) * (e.enraged ? 0.74 : 1) * (e.isGiant ? 1.18 : 1);
+        e.lunge = e.isGiant ? 0.16 : 0.22;
+        if (dist < (e.isGiant ? 2.9 : 2.15) + e.type.scale * 0.4) damagePlayer(e.dmg, e.root.position);
+        if (e.isGiant) smashWallsFrom(e.root.position.x, e.root.position.z, 5.0 + e.type.scale * 2.0);
         m.armL.rotation.x = 0.6; m.armR.rotation.x = 0.6;
       }
     } else if (e.aggro && state === 'playing') {
-      e.root.rotation.y = lerpAngle(e.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * (e.isBoss ? 5.5 : 7)));
-      const stopDist = 1.55 + e.type.scale * 0.42;
-      const wantSlam = e.isBoss && e.slamCd <= 0 && dist < 13.5;
+      e.root.rotation.y = lerpAngle(e.root.rotation.y, Math.atan2(dx, dz), 1 - Math.exp(-dt * (e.isBoss ? 5.5 : e.isGiant ? 4.4 : 7)));
+      const stopDist = (e.isGiant ? 2.1 : 1.55) + e.type.scale * (e.isGiant ? 0.55 : 0.42);
+      const wantSlam = (e.isBoss || e.isGiant) && e.slamCd <= 0 && dist < (e.isGiant ? 11 + e.type.scale : 13.5);
 
       if (wantSlam) {
-        e.slamWindupMax = e.slamWindup = e.enraged ? 0.74 : 0.96;
-        e.slamCd = e.enraged ? 4.0 : 5.8;
+        e.slamWindupMax = e.slamWindup = (e.enraged ? 0.74 : e.isGiant ? 0.88 : 0.96);
+        e.slamCd = e.enraged ? 4.0 : e.isGiant ? rand(4.6, 6.2) : 5.8;
         e.ring.visible = true;
         e.ring.scale.setScalar(0.35 * e.slamRadius / 1.035);
         e.ringMat.opacity = 0.3;
@@ -1292,9 +1442,11 @@ function updateEnemies(dt, time) {
       m.armL.rotation.x = 0.8 * kk; m.armR.rotation.x = 0.8 * kk;
     }
 
-    // confini del settore
+    // confini del settore (i colossi possono avvicinarsi ai muri degli edifici)
+    const zMin = e.isGiant ? -13.2 : BOUNDS.zMin;
+    const zMax = e.isGiant ? 11.4 : BOUNDS.zMax;
     e.root.position.x = clamp(e.root.position.x, BOUNDS.xMin, BOUNDS.xMax);
-    e.root.position.z = clamp(e.root.position.z, BOUNDS.zMin, BOUNDS.zMax);
+    e.root.position.z = clamp(e.root.position.z, zMin, zMax);
 
     // barra vita
     if (e.hb) {
@@ -1355,16 +1507,18 @@ function updatePickups(dt, time) {
 }
 
 function triggerLightning() {
-  world.triggerLightning();
+  world.triggerLightning(player.position);
   Sound.thunder(0.55);
-  shake = Math.max(shake, 0.12);
+  shake = Math.max(shake, 0.16);
 }
 
 function updateWorldFx(dt, time) {
   if (hurtFlash > 0) hurtFlash = Math.max(0, hurtFlash - dt * 1.9);
   dom.hurt.style.opacity = String(Math.min(0.9, hurtFlash * 0.9));
+  armorFlash = Math.max(0, armorFlash - dt * 3.2);
+  updateArmorFx(time);
   world.update(dt, time, player.position, camera);
-  if (dom.lightning) dom.lightning.style.opacity = String(Math.min(0.9, world.lightningFlash * 1.05));
+  if (dom.lightning) dom.lightning.style.opacity = String(Math.min(0.86, world.lightningFlash * 0.98));
 }
 
 function updateCamera(dt) {
@@ -1437,9 +1591,13 @@ function updateHudTick(dt) {
   }
   let text;
   if (!best) text = t('hint.silence');
-  else if (best.isBoss && best.slamWindup > 0) text = t('hint.dodge');
+  else if ((best.isBoss || best.isGiant) && best.slamWindup > 0) text = t('hint.dodge');
   else if (bestD < 3.6) text = t('hint.combat');
   else text = t('hint.track', { name: enemyName(best.type).toUpperCase(), d: Math.round(bestD) });
+  if (armorPickup && armorCharges <= 0) {
+    const ad = Math.hypot(armorPickup.group.position.x - player.position.x, armorPickup.group.position.z - player.position.z);
+    if (ad < 12) text = t('hint.armor');
+  }
 
   if (state === 'playing') {
     if (text !== hintLast) { hintLast = text; dom.hint.innerHTML = text; }
@@ -1583,6 +1741,7 @@ function frame(now) {
       updatePlayer(dt, time);
       updateEnemies(dt, time);
       updatePickups(dt, time);
+      updateArmorPickup(dt, time);
       updateSparks(dt);
       updateWaves(dt);
       updateCamera(dt);
@@ -1636,9 +1795,18 @@ window.__ULTIMO_DEMONE__ = {
   get player() { return player; },
   get camera() { return camera; },
   get renderer() { return renderer; },
-  get level() { return { index: levelIndex, id: currentLevel.id, name: currentLevel.name, total: TOTAL_SECTORS }; },
+  get level() { return { index: levelIndex, id: currentLevel.id, name: currentLevel.name, total: TOTAL_SECTORS, armor: !!currentLevel.armor, giant: currentLevel.giant }; },
   get arOpen() { return !!(ar && ar.isOpen()); },
-  get lightning() { return { flash: world.lightningFlash, in: Math.max(0, LIGHTNING_INTERVAL - lightningClock) }; },
+  get lightning() { return { flash: world.lightningFlash, in: Math.max(0, LIGHTNING_INTERVAL - lightningClock), strike: world.lightningStrike }; },
+  get armor() {
+    return {
+      charges: armorCharges,
+      max: ARMOR_CHARGES,
+      shell: hero.armorShell.visible,
+      pickup: armorPickup ? { x: armorPickup.group.position.x, z: armorPickup.group.position.z } : null,
+    };
+  },
+  get walls() { return { ...world.wallStats, smashed: wallsSmashed }; },
   get music() { return Sound.music; },
   get attack() { return { attacking, attackT, attackCooldown, queued: attackQueued, swingDir, hits: hitSet.size }; },
   get quality() { return { quality, lowPower, ultraLow }; },
@@ -1658,6 +1826,18 @@ window.__ULTIMO_DEMONE__ = {
     },
     triggerLightning,
     setLightningClock(v) { lightningClock = Number(v) || 0; },
+    giveArmor() { equipArmor(); },
+    pickupArmor() {
+      if (!armorPickup) return false;
+      const p = armorPickup.group;
+      player.position.set(p.position.x, 0, p.position.z);
+      updateArmorPickup(0, performance.now() / 1000);
+      return armorCharges > 0;
+    },
+    smashWallsAt(x, z, r = 8) {
+      return smashWallsFrom(x, z, r);
+    },
+    wallStats() { return { ...world.wallStats, smashed: wallsSmashed }; },
     hurt(n) {
       invuln = 0;
       damagePlayer(n, player.position.clone().add(new THREE.Vector3(0, 0, 1)));
