@@ -368,6 +368,51 @@ export function createSamuraiDemon() {
   auraRing.position.y = 0.035;
   root.add(auraRing);
 
+  /* ---------- Corazza spettrale (pickup del quinto settore) ---------- */
+  const armorShell = new THREE.Group();
+  armorShell.visible = false;
+  rig.add(armorShell);
+  const armorShieldMat = new THREE.MeshStandardMaterial({
+    map: tx.lamellar, color: 0x9fe7f2, roughness: 0.28, metalness: 0.86,
+    emissive: 0x2fa6c4, emissiveIntensity: 0.85, envMapIntensity: 1.4,
+  });
+  const armorTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xffd58a, roughness: 0.3, metalness: 0.9,
+    emissive: 0x9a5a1c, emissiveIntensity: 0.55, envMapIntensity: 1.3,
+  });
+  const armorFieldMat = new THREE.MeshBasicMaterial({
+    color: 0x7fe6ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  });
+  const armorChest = addMesh(armorShell, geo('a_chest', () => new THREE.CylinderGeometry(0.4, 0.34, 0.62, 14, 3, true)), armorShieldMat, 0, 1.72, 0);
+  armorChest.scale.z = 0.74;
+  const armorCollar = addMesh(armorShell, geo('a_collar', () => new THREE.CylinderGeometry(0.3, 0.4, 0.16, 14, 1, true)), armorTrimMat, 0, 2.04, 0);
+  armorCollar.scale.z = 0.78;
+  // placche dorsali e pettorale
+  const armorBack = addMesh(armorShell, geo('a_back', () => new THREE.BoxGeometry(0.56, 0.5, 0.1)), armorShieldMat, 0, 1.74, -0.28);
+  armorBack.rotation.x = -0.08;
+  const armorFront = addMesh(armorShell, geo('a_front', () => new THREE.BoxGeometry(0.46, 0.38, 0.08)), armorTrimMat, 0, 1.76, 0.27);
+  armorFront.rotation.x = 0.1;
+  for (const s of [-1, 1]) {
+    const pauldron = addMesh(armorShell, geo('a_pauldron', () => new THREE.SphereGeometry(0.22, 10, 8)), armorShieldMat, s * 0.46, 1.96, 0);
+    pauldron.scale.set(1.15, 0.78, 1.05);
+    const rim = addMesh(armorShell, geo('a_rim', () => new THREE.TorusGeometry(0.2, 0.028, 6, 14)), armorTrimMat, s * 0.5, 1.86, 0);
+    rim.rotation.y = Math.PI / 2; rim.rotation.x = 0.2;
+  }
+  const armorField = addMesh(armorShell, geo('a_field', () => new THREE.SphereGeometry(0.68, 16, 12)), armorFieldMat, 0, 1.62, 0);
+  armorField.scale.set(1.05, 1.18, 0.86);
+  armorField.castShadow = false; armorField.receiveShadow = false;
+  const armorGlowRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.74, 0.88, 40),
+    new THREE.MeshBasicMaterial({
+      color: 0x7fe6ff, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+    })
+  );
+  armorGlowRing.rotation.x = -Math.PI / 2;
+  armorGlowRing.position.y = 0.045;
+  armorShell.add(armorGlowRing);
+
   const slashMat = new THREE.MeshBasicMaterial({
     color: 0xffc08d, transparent: true, opacity: 0, side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
@@ -381,6 +426,7 @@ export function createSamuraiDemon() {
   return {
     root, rig, legL, legR, armL, armR, head, sword, swordGlow: k.glow, bladeEdgeMat: k.edgeMat,
     capePivot, auraRing, auraMat, slashArc, slashMat, chestCore, chestGlow,
+    armorShell, armorShieldMat, armorTrimMat, armorFieldMat, armorGlowRing,
     rest: {
       swordPos: restSwordPos.clone(),
       swordRot: restSwordRot.clone(),
@@ -402,8 +448,9 @@ export function createEnemyDemon(type) {
   rig.scale.setScalar(type.scale);
   root.add(rig);
 
-  const bulk = build === 'brute' ? 1.34 : build === 'boss' ? 1.22 : build === 'reaper' ? 0.88 : 0.94;
-  const tall = build === 'reaper' ? 1.12 : build === 'boss' ? 1.14 : build === 'omera' ? 0.96 : 1.0;
+  const isColossus = build === 'colosso';
+  const bulk = isColossus ? 1.52 : build === 'brute' ? 1.34 : build === 'boss' ? 1.22 : build === 'reaper' ? 0.88 : 0.94;
+  const tall = isColossus ? 1.2 : build === 'reaper' ? 1.12 : build === 'boss' ? 1.14 : build === 'omera' ? 0.96 : 1.0;
 
   const bodyMat = new THREE.MeshStandardMaterial({
     map: tx.skin, color: type.body, roughness: 0.8, metalness: 0.08,
@@ -451,13 +498,30 @@ export function createEnemyDemon(type) {
   });
   addMesh(rig, geo('e_sternum', () => new THREE.BoxGeometry(0.035, 0.34, 0.03)), boneMat, 0, 1.6 * tall, 0.185 * bulk);
 
-  // spine spikes (brute / boss / anima)
-  if (build === 'brute' || build === 'boss' || build === 'anima') {
-    const n = build === 'boss' ? 4 : 3;
+  // spine spikes (brute / boss / anima / colosso)
+  if (build === 'brute' || build === 'boss' || build === 'anima' || isColossus) {
+    const n = build === 'boss' ? 4 : isColossus ? 6 : 3;
     for (let i = 0; i < n; i++) {
-      const sp = addMesh(rig, geo('e_spike', () => new THREE.ConeGeometry(0.04, 0.3, 6)), boneMat, 0, (1.78 - i * 0.14) * tall, -0.2 * bulk);
+      const sp = addMesh(rig, geo('e_spike', () => new THREE.ConeGeometry(0.04, 0.3, 6)), boneMat, 0, (1.88 - i * 0.11) * tall, -0.2 * bulk);
       sp.rotation.x = -0.85;
-      sp.scale.setScalar(build === 'brute' ? 1.25 : 1);
+      sp.scale.setScalar(isColossus ? 1.9 : build === 'brute' ? 1.25 : 1);
+    }
+  }
+
+  // placche rocciose sul torso del colosso
+  if (isColossus) {
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 2; i++) {
+        const plate = addMesh(rig, geo('e_col_plate', () => new THREE.DodecahedronGeometry(0.2, 0)), darkMat, s * (0.24 + i * 0.06), (1.84 - i * 0.22) * tall, 0.16 * bulk);
+        plate.scale.set(1.05, 0.74, 0.55);
+        plate.rotation.z = s * 0.3;
+      }
+    }
+    // crepe ardenti sul petto
+    for (let i = 0; i < 3; i++) {
+      const crack = addMesh(rig, geo('e_col_crack', () => new THREE.BoxGeometry(0.32 - i * 0.07, 0.028, 0.02)), eyeMat, 0.04 - i * 0.05, (1.68 - i * 0.13) * tall, 0.205 * bulk, false);
+      crack.rotation.z = i % 2 ? 0.32 : -0.22;
+      crack.castShadow = false;
     }
   }
 
@@ -465,12 +529,19 @@ export function createEnemyDemon(type) {
   for (const s of [-1, 1]) {
     const sh = addMesh(rig, geo('e_shoulder', () => new THREE.SphereGeometry(0.115, 9, 7)), bodyMat, s * 0.37 * bulk, 1.85 * tall, 0.015);
     sh.scale.set(1.1, 0.9, 0.95);
-    if (build === 'anima' || build === 'brute' || build === 'boss') {
-      const sp = addMesh(rig, geo('e_sh_spike', () => new THREE.ConeGeometry(0.045 * (build === 'brute' ? 1.3 : 1), 0.32, 6)), boneMat, s * 0.46 * bulk, 2.04 * tall, 0);
+    if (build === 'anima' || build === 'brute' || build === 'boss' || isColossus) {
+      const sp = addMesh(rig, geo('e_sh_spike', () => new THREE.ConeGeometry(0.045 * (isColossus ? 1.75 : build === 'brute' ? 1.3 : 1), isColossus ? 0.46 : 0.32, 6)), boneMat, s * 0.46 * bulk, 2.04 * tall, 0);
       sp.rotation.z = -s * 0.62; sp.rotation.x = -0.15;
       if (build === 'boss') {
         const sp2 = addMesh(rig, geo('e_sh_spike2', () => new THREE.ConeGeometry(0.032, 0.24, 6)), boneMat, s * 0.52 * bulk, 1.92 * tall, -0.06);
         sp2.rotation.z = -s * 1.02;
+      }
+      if (isColossus) {
+        const sp2 = addMesh(rig, geo('e_sh_spike2', () => new THREE.ConeGeometry(0.032, 0.24, 6)), boneMat, s * 0.56 * bulk, 1.88 * tall, -0.05);
+        sp2.rotation.z = -s * 0.98; sp2.rotation.x = -0.2; sp2.scale.setScalar(1.7);
+        // massiccia corazza d'osso sulla spalla
+        const guard = addMesh(rig, geo('e_col_guard', () => new THREE.SphereGeometry(0.16, 8, 6)), darkMat, s * 0.4 * bulk, 1.94 * tall, 0.02);
+        guard.scale.set(1.25, 0.82, 1.08);
       }
     }
   }
@@ -481,17 +552,21 @@ export function createEnemyDemon(type) {
     arm.position.set(side * 0.37 * bulk, 1.82 * tall, 0.04);
     arm.rotation.z = side * 0.14;
     rig.add(arm);
-    const armLen = build === 'reaper' ? 1.08 : 1.0;
+    const armLen = isColossus ? 1.16 : build === 'reaper' ? 1.08 : 1.0;
     addMesh(arm, geo('e_upper_arm', () => new THREE.CylinderGeometry(0.072 * bulk, 0.055 * bulk, 0.42, 8)), bodyMat, 0, -0.21 * tall, 0);
     addMesh(arm, geo('e_elbow', () => new THREE.SphereGeometry(0.06 * bulk, 8, 6)), boneMat, 0, -0.42 * tall, 0);
     addMesh(arm, geo('e_forearm', () => new THREE.CylinderGeometry(0.058 * bulk, 0.04 * bulk, 0.44 * armLen, 8)), bodyMat, 0, -0.64 * armLen * tall, 0);
     // clawed hand — tapered bone talon
-    const clawLen = build === 'reaper' ? 0.38 : 0.22;
+    const clawLen = isColossus ? 0.42 : build === 'reaper' ? 0.38 : 0.22;
     const claw = addMesh(arm, geo('e_claw', () => new THREE.CylinderGeometry(0.038 * bulk, 0.008, clawLen, 6)), boneMat, 0, (-0.86 * armLen - clawLen * 0.4) * tall, 0.035);
     claw.rotation.x = 0.16 * side;
-    if (build === 'reaper' || build === 'boss') {
+    if (build === 'reaper' || build === 'boss' || isColossus) {
       const claw2 = addMesh(arm, geo('e_claw', () => new THREE.CylinderGeometry(0.038 * bulk, 0.008, clawLen, 6)), boneMat, side * 0.035, (-0.86 * armLen - clawLen * 0.32) * tall, 0.05);
       claw2.rotation.z = -side * 0.28; claw2.rotation.x = 0.1;
+      if (isColossus) {
+        const claw3 = addMesh(arm, geo('e_claw', () => new THREE.CylinderGeometry(0.038 * bulk, 0.008, clawLen, 6)), boneMat, -side * 0.04, (-0.86 * armLen - clawLen * 0.34) * tall, 0.06);
+        claw3.rotation.z = side * 0.3; claw3.rotation.x = 0.12;
+      }
     }
     // torn sleeve rag
     if (side === -1) {
@@ -504,9 +579,9 @@ export function createEnemyDemon(type) {
   const armR = buildArm(1);
 
   /* ---------- Chest ember ---------- */
-  const coreE = addMesh(rig, geo('e_core', () => new THREE.SphereGeometry(0.05, 8, 6)), eyeMat, 0, 1.62 * tall, 0.19 * bulk);
+  const coreE = addMesh(rig, geo('e_core', () => new THREE.SphereGeometry(isColossus ? 0.095 : 0.05, 8, 6)), eyeMat, 0, 1.62 * tall, 0.19 * bulk);
   coreE.castShadow = false;
-  const coreGlow = makeGlowSprite(type.eye, 0.62, 0.36);
+  const coreGlow = makeGlowSprite(type.eye, isColossus ? 1.55 : 0.62, 0.36);
   coreGlow.position.set(0, 1.62 * tall, 0.23 * bulk);
   rig.add(coreGlow);
 
@@ -550,16 +625,36 @@ export function createEnemyDemon(type) {
       const tip = addMesh(head, geo('e_horn_tip', () => new THREE.CylinderGeometry(0.004, 0.022, 0.22, 8)), boneMat, s * 0.285, 0.415, -0.07);
       tip.rotation.z = -s * 0.25; tip.rotation.x = -0.55;
     }
-    if (build === 'boss') {
+    if (build === 'boss' || isColossus) {
       // crown of extra horns
       for (const s of [-1, 1]) {
-        const h2 = addMesh(head, geo('e_horn_small', () => new THREE.ConeGeometry(0.03, 0.24, 7)), boneMat, s * 0.12, 0.36, 0.03);
+        const h2 = addMesh(head, geo('e_horn_small', () => new THREE.ConeGeometry(0.03, 0.24, 7)), boneMat, s * 0.12, isColossus ? 0.38 : 0.36, 0.03);
         h2.rotation.z = -s * 0.3; h2.rotation.x = 0.12;
+        if (isColossus) h2.scale.setScalar(1.9);
+      }
+      if (isColossus) {
+        // corna massicce e cresta ossea
+        for (const s of [-1, 1]) {
+          const bigHorn = addMesh(head, geo('e_col_horn', () => new THREE.ConeGeometry(0.07, 0.48, 8)), boneMat, s * 0.2, 0.32, -0.02);
+          bigHorn.rotation.z = -s * 0.9; bigHorn.rotation.x = -0.3;
+          const bigHorn2 = addMesh(head, geo('e_col_horn2', () => new THREE.ConeGeometry(0.045, 0.36, 7)), boneMat, s * 0.34, 0.44, -0.1);
+          bigHorn2.rotation.z = -s * 0.35; bigHorn2.rotation.x = -0.7;
+        }
+        const crest = addMesh(head, geo('e_col_crest', () => new THREE.ConeGeometry(0.05, 0.34, 6)), boneMat, 0, 0.42, -0.02);
+        crest.rotation.x = -0.25;
       }
     }
   }
 
-  // boss tattered mantle
+  // boss tattered mantle / colosso rags
+  if (isColossus) {
+    const mantle = addMesh(rig, geo('e_col_mantle', () => new THREE.BoxGeometry(1.02, 0.3, 0.06)), clothMat, 0, 2.0 * tall, -0.26);
+    mantle.rotation.x = 0.18;
+    const cloakGeo = new THREE.PlaneGeometry(0.94, 1.45, 4, 6);
+    cloakGeo.translate(0, -0.72, 0);
+    const cloak = addMesh(rig, cloakGeo, clothMat, 0, 1.98 * tall, -0.26);
+    cloak.rotation.x = 0.16;
+  }
   if (build === 'boss') {
     const mantle = addMesh(rig, geo('e_mantle', () => new THREE.BoxGeometry(0.86, 0.22, 0.05)), clothMat, 0, 1.96 * tall, -0.12);
     mantle.rotation.x = 0.15;
@@ -574,4 +669,66 @@ export function createEnemyDemon(type) {
     armL, armR, legL, legR, head,
     height: 2.45 * tall * type.scale + 0.45,
   };
+}
+
+/* ---------------------------------------------------------
+   Pickup corazza — un'armatura samurai spettrale da raccogliere
+   --------------------------------------------------------- */
+export function createArmorPickup() {
+  const tx = sharedTextures();
+  const group = new THREE.Group();
+  const inner = new THREE.Group();
+  group.add(inner);
+
+  const plateMat = new THREE.MeshStandardMaterial({
+    map: tx.lamellar, color: 0x9fe7f2, roughness: 0.28, metalness: 0.86,
+    emissive: 0x2fa6c4, emissiveIntensity: 0.9, envMapIntensity: 1.4,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: 0xffd58a, roughness: 0.3, metalness: 0.9,
+    emissive: 0x9a5a1c, emissiveIntensity: 0.6, envMapIntensity: 1.3,
+  });
+
+  // corazza (do)
+  const chest = addMesh(inner, geo('pk_chest', () => new THREE.CylinderGeometry(0.42, 0.36, 0.58, 14, 3, true)), plateMat, 0, 0, 0);
+  chest.scale.z = 0.74;
+  const collar = addMesh(inner, geo('pk_collar', () => new THREE.CylinderGeometry(0.3, 0.42, 0.14, 14, 1, true)), trimMat, 0, 0.33, 0);
+  collar.scale.z = 0.78;
+  for (const s of [-1, 1]) {
+    const pad = addMesh(inner, geo('pk_pad', () => new THREE.SphereGeometry(0.2, 10, 8)), plateMat, s * 0.44, 0.2, 0);
+    pad.scale.set(1.12, 0.76, 1.02);
+    const band = addMesh(inner, geo('pk_band', () => new THREE.TorusGeometry(0.18, 0.026, 6, 14)), trimMat, s * 0.48, 0.1, 0);
+    band.rotation.y = Math.PI / 2; band.rotation.x = 0.2;
+    const skirt = addMesh(inner, geo('pk_skirt', () => new THREE.BoxGeometry(0.25, 0.34, 0.045)), plateMat, s * 0.22, -0.4, 0.05);
+    skirt.rotation.x = 0.14; skirt.rotation.z = -s * 0.16;
+  }
+  const front = addMesh(inner, geo('pk_front', () => new THREE.BoxGeometry(0.44, 0.34, 0.07)), trimMat, 0, 0.04, 0.28);
+  const crest = addMesh(inner, geo('pk_crest', () => new THREE.OctahedronGeometry(0.09, 0)), trimMat, 0, 0.08, 0.34);
+  crest.rotation.z = Math.PI / 4;
+
+  const glowMat = new THREE.SpriteMaterial({
+    map: glowTexture(0x8fe8f5), color: 0xffffff, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.72,
+  });
+  const glow = new THREE.Sprite(glowMat);
+  glow.scale.setScalar(3.2);
+  group.add(glow);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x7fe6ff, transparent: true, opacity: 0.7, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.02, 44), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -1.0;
+  group.add(ring);
+
+  const ring2Mat = ringMat.clone();
+  ring2Mat.opacity = 0.35;
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.62, 6), ring2Mat);
+  ring2.rotation.x = -Math.PI / 2;
+  ring2.position.y = -0.98;
+  group.add(ring2);
+
+  return { group, inner, glow, glowMat, ring, ringMat, ring2, ring2Mat };
 }
