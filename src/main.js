@@ -12,7 +12,7 @@ import {
 
 /* =========================================================
    2065 — ULTIMO DEMONE
-   4 settori a difficoltà crescente · Katana samurai · Realtà aumentata
+   25 settori a difficoltà crescente · Katana samurai · Realtà aumentata
    ========================================================= */
 
 const $ = (id) => document.getElementById(id);

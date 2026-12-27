@@ -40,8 +40,8 @@ export function giantStats(levelNumber) {
   const s = Math.max(0, levelNumber - FIRST_GIANT_LEVEL);
   return {
     scale: +(1.62 + s * 0.055).toFixed(3),   // 1.62 (liv. 5) → 2.72 (liv. 25)
-    hp: Math.round(420 + s * 46),            // 420 → 1386
-    dmg: +(19 + s * 1.05).toFixed(1),        // 19 → 41
+    hp: Math.round(420 + s * 46),            // 420 → 1340
+    dmg: +(19 + s * 1.05).toFixed(1),        // 19 → 40
     speed: +(2.05 - Math.min(0.32, s * 0.012)).toFixed(3),
   };
 }
