@@ -24,7 +24,7 @@ const dom = {
   app: $('app'), intro: $('intro'), hud: $('hud'),
   remaining: $('remaining'), pips: $('pips'), timer: $('timer'),
   healthFill: $('health-fill'), healthNum: $('health-num'), dashFill: $('dash-fill'), dashState: $('dash-state'),
-  hint: $('hint'), toast: $('toast'), hurt: $('hurt'),
+  hint: $('hint'), toast: $('toast'), hurt: $('hurt'), lightning: $('lightning'),
   levelTag: $('level-tag'), levelName: $('level-name'), levelNum: $('level-num'),
   bossBar: $('boss-bar'), bossName: $('boss-name'), bossFill: $('boss-fill'),
   screenKicker: $('screen-kicker'), screenTitle: $('screen-title'), screenText: $('screen-text'),
@@ -46,6 +46,7 @@ const DASH_TIME = 0.2;
 const BOUNDS = { xMin: -56, xMax: 56, zMin: -10.6, zMax: 6.5 };
 const PLAYER_SPAWN = { x: 0, z: 4 };
 const TOTAL_SECTORS = LEVELS.length;
+const LIGHTNING_INTERVAL = 120; // secondi tra un lampo/tuono e il successivo
 
 /* ---------------------------------------------------------
    Renderer / scene / camera
@@ -226,6 +227,7 @@ let shake = 0;
 let hurtFlash = 0;
 let toastT = 0;
 let hintLast = '';
+let lightningClock = 0;
 let snapCamera = true;
 let headYaw = 0;
 let deathCinematic = 0;
@@ -562,6 +564,7 @@ function restartRun() {
   kills = 0;
   levelKills = 0;
   gameTime = 0;
+  lightningClock = 0;
   hp = 100;
   loadLevel(0);
   setState('playing');
@@ -1351,10 +1354,17 @@ function updatePickups(dt, time) {
   }
 }
 
+function triggerLightning() {
+  world.triggerLightning();
+  Sound.thunder(0.55);
+  shake = Math.max(shake, 0.12);
+}
+
 function updateWorldFx(dt, time) {
   if (hurtFlash > 0) hurtFlash = Math.max(0, hurtFlash - dt * 1.9);
   dom.hurt.style.opacity = String(Math.min(0.9, hurtFlash * 0.9));
   world.update(dt, time, player.position, camera);
+  if (dom.lightning) dom.lightning.style.opacity = String(Math.min(0.9, world.lightningFlash * 1.05));
 }
 
 function updateCamera(dt) {
@@ -1565,6 +1575,11 @@ function frame(now) {
 
     if (state === 'playing') {
       gameTime += dt;
+      lightningClock += Math.min(rawDt, 0.5);
+      if (lightningClock >= LIGHTNING_INTERVAL) {
+        lightningClock -= LIGHTNING_INTERVAL;
+        triggerLightning();
+      }
       updatePlayer(dt, time);
       updateEnemies(dt, time);
       updatePickups(dt, time);
@@ -1623,6 +1638,8 @@ window.__ULTIMO_DEMONE__ = {
   get renderer() { return renderer; },
   get level() { return { index: levelIndex, id: currentLevel.id, name: currentLevel.name, total: TOTAL_SECTORS }; },
   get arOpen() { return !!(ar && ar.isOpen()); },
+  get lightning() { return { flash: world.lightningFlash, in: Math.max(0, LIGHTNING_INTERVAL - lightningClock) }; },
+  get music() { return Sound.music; },
   get attack() { return { attacking, attackT, attackCooldown, queued: attackQueued, swingDir, hits: hitSet.size }; },
   get quality() { return { quality, lowPower, ultraLow }; },
   debug: {
@@ -1639,6 +1656,8 @@ window.__ULTIMO_DEMONE__ = {
       updateHUD();
       if (hp <= 0 && state === 'playing') triggerDefeat();
     },
+    triggerLightning,
+    setLightningClock(v) { lightningClock = Number(v) || 0; },
     hurt(n) {
       invuln = 0;
       damagePlayer(n, player.position.clone().add(new THREE.Vector3(0, 0, 1)));
