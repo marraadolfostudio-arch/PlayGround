@@ -76,6 +76,7 @@ export function createWorld(scene, renderer) {
     uGlow: { value: new THREE.Color(0x9a3a1e) },
     uGlowDir: { value: new THREE.Vector3(-0.34, 0.28, -1).normalize() },
     uStars: { value: 0.9 },
+    uFlash: { value: 0 },
   };
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(240, 32, 18),
@@ -90,7 +91,7 @@ export function createWorld(scene, renderer) {
       fragmentShader: `
         varying vec3 vDir;
         uniform vec3 uLow, uMid, uHigh, uGlow, uGlowDir;
-        uniform float uStars;
+        uniform float uStars, uFlash;
         float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
         void main(){
           vec3 d = normalize(vDir);
@@ -104,6 +105,8 @@ export function createWorld(scene, renderer) {
           vec3 g = floor(d * 190.0);
           float s = step(0.9974, hash(g));
           col += vec3(0.72, 0.82, 1.0) * s * uStars * smoothstep(0.05, 0.3, d.y);
+          // lampo: il cielo si accende di bianco-azzurro, più intenso in alto
+          col += vec3(0.62, 0.74, 1.0) * uFlash * (0.4 + 0.9 * smoothstep(0.43, 0.86, h));
           gl_FragColor = vec4(col, 1.0);
         }`,
     })
@@ -142,6 +145,55 @@ export function createWorld(scene, renderer) {
   const rimLight = new THREE.DirectionalLight(0xff6f45, 0.9);
   rimLight.position.set(26, 10, 22);
   scene.add(rimLight);
+
+  // Luce del lampo: direzionale fredda, attivata a impulsi
+  const lightningLight = new THREE.DirectionalLight(0xcfe2ff, 0);
+  lightningLight.position.set(-24, 58, -42);
+  scene.add(lightningLight);
+  scene.add(lightningLight.target);
+  let baseHemiInt = 1.55, baseMoonInt = 2.55, baseExposure = 1.1;
+  let lightningActive = false, lightningT = 0, lightningDur = 1.1, lightningFlash = 0, lightningPulses = [];
+
+  function triggerLightning() {
+    lightningActive = true;
+    lightningT = 0;
+    lightningDur = 1.0 + Math.random() * 0.25;
+    lightningPulses = [{ t: 0, w: 0.075, a: 1 }];
+    let pt = 0.11 + Math.random() * 0.07;
+    const extra = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < extra; i++) {
+      lightningPulses.push({ t: pt, w: 0.035 + Math.random() * 0.055, a: 0.5 + Math.random() * 0.4 });
+      pt += 0.07 + Math.random() * 0.16;
+    }
+    lightningDur = Math.min(1.25, pt + 0.3);
+  }
+
+  function updateLightning(dt) {
+    if (lightningActive) {
+      lightningT += dt;
+      if (lightningT >= lightningDur) {
+        lightningActive = false;
+        lightningFlash = 0;
+      } else {
+        let f = 0;
+        for (const p of lightningPulses) {
+          const d = Math.abs(lightningT - p.t);
+          if (d < p.w) f = Math.max(f, p.a * (1 - d / p.w));
+        }
+        // bagliore residuo che si spegne lentamente
+        f = Math.max(f, 0.14 * Math.max(0, 1 - lightningT / lightningDur));
+        lightningFlash = Math.min(1, f);
+      }
+    } else if (lightningFlash > 0) {
+      lightningFlash = 0;
+    }
+    const f = lightningFlash;
+    skyUniforms.uFlash.value = f;
+    lightningLight.intensity = f * 9.5;
+    hemi.intensity = baseHemiInt * (1 + f * 1.7);
+    moonLight.intensity = baseMoonInt * (1 + f * 0.8);
+    renderer.toneMappingExposure = baseExposure + f * 0.5;
+  }
 
   /* ---------- Materiali condivisi ---------- */
   const M = {
@@ -912,14 +964,18 @@ export function createWorld(scene, renderer) {
     moonHalo.material.needsUpdate = true;
     hemi.color.setHex(atmo.hemiSky);
     hemi.groundColor.setHex(atmo.hemiGround);
+    baseHemiInt = atmo.hemiInt;
     hemi.intensity = atmo.hemiInt;
     moonLight.color.setHex(atmo.moonColor);
+    baseMoonInt = atmo.moonInt;
     moonLight.intensity = atmo.moonInt;
     rimLight.color.setHex(atmo.rimColor);
     rimLight.intensity = atmo.rimInt;
     scene.fog.color.setHex(atmo.fogColor);
     scene.fog.density = atmo.fogDensity;
+    baseExposure = atmo.exposure;
     renderer.toneMappingExposure = atmo.exposure;
+    updateLightning(0);
     particleMode = atmo.particles || 'ash';
     if (particleMode === 'rain') {
       rainMat.color.setHex(atmo.particleColor);
@@ -999,12 +1055,20 @@ export function createWorld(scene, renderer) {
     moonLight.position.set(playerPos.x - 22, 34, 14);
     moonLight.target.position.set(playerPos.x, 0, 0);
     moonLight.target.updateMatrixWorld();
+
+    updateLightning(dt);
+    lightningLight.position.set(playerPos.x - 24, 58, playerPos.z - 42);
+    lightningLight.target.position.set(playerPos.x, 0, playerPos.z);
+    lightningLight.target.updateMatrixWorld();
   }
 
   return {
     applyAtmosphere, setLevel, update, setLowPower, setUltraLow,
+    triggerLightning,
+    get lightningFlash() { return lightningFlash; },
     get lowPower() { return lowPower; },
     get ultraLow() { return ultraLow; },
     moonLight,
+    lightningLight,
   };
 }
