@@ -169,7 +169,7 @@ export default {
     14: {
       name: 'Entweihte Kathedrale',
       tag: 'Sektor 36 · Kult',
-      clear: 'Das Schiff ist leer. Der Kult ist zur Kaserne geflohen.',
+      clear: 'Das Kirchenschiff ist leer. Der Kult ist zur Kaserne geflohen.',
     },
     15: {
       name: 'Geisterkaserne',
