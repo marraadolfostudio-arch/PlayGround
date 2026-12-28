@@ -1,14 +1,15 @@
 /* ---------------------------------------------------------
    Audio — synth procedurale (nessun asset esterno):
    effetti, tuoni e colonna sonora heavy metal strumentale.
-   Brano: 138 BPM, re minore, riff di chitarre doppiate,
-   armonie in terze, doppia cassa e assoli melodici.
+   Brano: "Cenere e Acciaio" — 164 BPM, re minore / drop D,
+   thrash-groove con chitarre graffianti raddoppiate, doppia
+   cassa, pinch harmonic e assoli aggressivi. Solo strumentale.
    --------------------------------------------------------- */
 export const Sound = (() => {
   let ctx = null, master = null, noiseBuffer = null, drumNoise = null, thunderNoise = null, muted = false;
 
   // ---- Musica ----
-  const BPM = 138;
+  const BPM = 164;
   const BEAT = 60 / BPM;
   const STEP = BEAT / 4;
   const TOTAL_BARS = 32;
@@ -20,76 +21,95 @@ export const Sound = (() => {
 
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
-  /* Accordi in re minore (root, bass, arpeggio pulito) */
+  /* Accordi di forza in drop D / re minore (solo fondamentale e quinta) */
   const CHORDS = {
-    Dm: { root: 38, bass: 26, arp: [62, 69, 74, 77] },
-    Bb: { root: 34, bass: 34, arp: [58, 65, 70, 74] },
-    F:  { root: 41, bass: 29, arp: [65, 72, 77, 81] },
-    C:  { root: 36, bass: 36, arp: [60, 67, 72, 76] },
-    G:  { root: 43, bass: 31, arp: [55, 62, 67, 71] },
-    A:  { root: 45, bass: 33, arp: [57, 64, 69, 73] },
-    Am: { root: 45, bass: 33, arp: [57, 64, 69, 72] },
+    D5:  { root: 38, bass: 26 },
+    C5:  { root: 36, bass: 24 },
+    Bb5: { root: 46, bass: 34 },
+    F5:  { root: 41, bass: 29 },
+    G5:  { root: 43, bass: 31 },
+    Ab5: { root: 44, bass: 32 },
+    Eb5: { root: 39, bass: 27 },
+    A5:  { root: 45, bass: 33 },
   };
 
   /* 32 battute divise in quattro sezioni da 8:
-     A) riff principale   B) sezione melodica   C) riff aggressivo   D) assolo armonizzato */
+     A) marcia di cenere: gallop thrash
+     B) macchina da guerra: groove pesante e sincopato
+     C) ondata di tremolo picking
+     D) assalto finale: assolo graffiante armonizzato in quarte */
   const PROGRESSION = [
     // A
-    'Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'G', 'A',
+    'D5', 'D5', 'Bb5', 'C5', 'D5', 'D5', 'Eb5', 'D5',
     // B
-    'Bb', 'F', 'C', 'Dm', 'Bb', 'F', 'G', 'A',
+    'Bb5', 'Bb5', 'Ab5', 'G5', 'Bb5', 'Bb5', 'C5', 'D5',
     // C
-    'Dm', 'Dm', 'Bb', 'C', 'Dm', 'F', 'G', 'A',
+    'D5', 'D5', 'C5', 'C5', 'Bb5', 'Bb5', 'A5', 'A5',
     // D
-    'Bb', 'C', 'Dm', 'Am', 'Bb', 'C', 'Dm', 'A',
+    'D5', 'Ab5', 'D5', 'F5', 'Eb5', 'C5', 'Bb5', 'A5',
   ];
 
-  /* Melodia malinconica e aggressiva (midi, battito iniziale, durata in battiti).
-     Le sezioni B e D vengono armonizzate in terze da una seconda chitarra. */
+  /* Fraseggi solisti (midi, battito iniziale, durata in battiti).
+     Niente melodie dolci: solo lick aggressivi, scale minori/frigie e blues. */
   const MELODY = [
-    // A — risposte brevi al riff
+    // A — risposte brevi e cattive al riff
     [], [], [], [],
-    [{ m: 69, b: 0, d: 1.5 }, { m: 70, b: 1.5, d: 0.5 }, { m: 72, b: 2, d: 2 }],
-    [{ m: 69, b: 0, d: 1 }, { m: 65, b: 1, d: 1 }, { m: 67, b: 2, d: 2 }],
-    [{ m: 67, b: 0, d: 1.5 }, { m: 69, b: 1.5, d: 0.5 }, { m: 71, b: 2, d: 2 }],
-    [{ m: 73, b: 0, d: 2.5 }, { m: 69, b: 2.5, d: 0.5 }, { m: 64, b: 3, d: 1 }],
-    // B — tema malinconico, chitarre in armonia
-    [{ m: 74, b: 0, d: 1.5 }, { m: 72, b: 1.5, d: 0.5 }, { m: 70, b: 2, d: 1 }, { m: 69, b: 3, d: 1 }],
-    [{ m: 72, b: 0, d: 2 }, { m: 69, b: 2, d: 1 }, { m: 65, b: 3, d: 1 }],
-    [{ m: 67, b: 0, d: 1.5 }, { m: 69, b: 1.5, d: 0.5 }, { m: 72, b: 2, d: 2 }],
-    [{ m: 74, b: 0, d: 2.5 }, { m: 72, b: 2.5, d: 0.5 }, { m: 69, b: 3, d: 1 }],
-    [{ m: 70, b: 0, d: 1 }, { m: 74, b: 1, d: 1 }, { m: 77, b: 2, d: 1.5 }, { m: 74, b: 3.5, d: 0.5 }],
-    [{ m: 72, b: 0, d: 2 }, { m: 69, b: 2, d: 1 }, { m: 67, b: 3, d: 1 }],
-    [{ m: 67, b: 0, d: 1.5 }, { m: 70, b: 1.5, d: 0.5 }, { m: 74, b: 2, d: 2 }],
-    [{ m: 73, b: 0, d: 3 }, { m: 76, b: 3, d: 0.5 }, { m: 74, b: 3.5, d: 0.5 }],
-    // C — accordi aperti e stabs
-    [{ m: 62, b: 0, d: 0.75 }, { m: 62, b: 1, d: 0.5 }, { m: 65, b: 1.5, d: 0.5 }, { m: 69, b: 2, d: 2 }],
-    [{ m: 69, b: 0, d: 1 }, { m: 72, b: 1, d: 0.5 }, { m: 74, b: 1.5, d: 0.5 }, { m: 72, b: 2, d: 2 }],
-    [{ m: 70, b: 0, d: 1.5 }, { m: 69, b: 1.5, d: 0.5 }, { m: 65, b: 2, d: 1 }, { m: 67, b: 3, d: 1 }],
-    [{ m: 64, b: 0, d: 2 }, { m: 67, b: 2, d: 1 }, { m: 72, b: 3, d: 1 }],
-    [{ m: 74, b: 0, d: 1.5 }, { m: 77, b: 1.5, d: 0.5 }, { m: 76, b: 2, d: 1 }, { m: 74, b: 3, d: 1 }],
-    [{ m: 72, b: 0, d: 1 }, { m: 69, b: 1, d: 1 }, { m: 65, b: 2, d: 2 }],
-    [{ m: 67, b: 0, d: 1 }, { m: 71, b: 1, d: 1 }, { m: 74, b: 2, d: 1 }, { m: 77, b: 3, d: 1 }],
-    [{ m: 76, b: 0, d: 2 }, { m: 73, b: 2, d: 1 }, { m: 69, b: 3, d: 1 }],
-    // D — assolo malinconico in armonia, poi chiusura
-    [{ m: 74, b: 0, d: 1 }, { m: 77, b: 1, d: 1 }, { m: 76, b: 2, d: 1 }, { m: 74, b: 3, d: 1 }],
-    [{ m: 72, b: 0, d: 1.5 }, { m: 76, b: 1.5, d: 0.5 }, { m: 74, b: 2, d: 1 }, { m: 72, b: 3, d: 1 }],
-    [{ m: 74, b: 0, d: 2 }, { m: 69, b: 2, d: 1 }, { m: 65, b: 3, d: 1 }],
-    [{ m: 69, b: 0, d: 1 }, { m: 72, b: 1, d: 1 }, { m: 76, b: 2, d: 2 }],
-    [{ m: 77, b: 0, d: 1.5 }, { m: 74, b: 1.5, d: 0.5 }, { m: 70, b: 2, d: 1 }, { m: 74, b: 3, d: 1 }],
-    [{ m: 76, b: 0, d: 1 }, { m: 72, b: 1, d: 1 }, { m: 67, b: 2, d: 2 }],
-    [{ m: 69, b: 0, d: 1 }, { m: 74, b: 1, d: 1 }, { m: 77, b: 2, d: 1 }, { m: 81, b: 3, d: 1 }],
-    [{ m: 79, b: 0, d: 1.5 }, { m: 81, b: 1.5, d: 0.5 }, { m: 73, b: 2, d: 1.5 }, { m: 76, b: 3.5, d: 0.5 }],
+    [{ m: 74, b: 0, d: 0.75 }, { m: 74, b: 0.75, d: 0.25 }, { m: 77, b: 1, d: 0.75 }, { m: 75, b: 1.75, d: 0.25 }, { m: 74, b: 2, d: 0.5 }, { m: 72, b: 2.5, d: 0.5 }, { m: 69, b: 3, d: 1 }],
+    [{ m: 74, b: 0, d: 0.5 }, { m: 77, b: 0.5, d: 0.5 }, { m: 79, b: 1, d: 0.5 }, { m: 80, b: 1.5, d: 0.5 }, { m: 79, b: 2, d: 1 }, { m: 77, b: 3, d: 0.5 }, { m: 74, b: 3.5, d: 0.5 }],
+    [{ m: 75, b: 0, d: 0.5 }, { m: 74, b: 0.5, d: 0.5 }, { m: 72, b: 1, d: 0.5 }, { m: 70, b: 1.5, d: 0.5 }, { m: 69, b: 2, d: 0.75 }, { m: 70, b: 2.75, d: 0.25 }, { m: 72, b: 3, d: 1 }],
+    [{ m: 69, b: 0, d: 0.75 }, { m: 72, b: 0.75, d: 0.25 }, { m: 75, b: 1, d: 0.5 }, { m: 77, b: 1.5, d: 0.5 }, { m: 74, b: 2, d: 1.5 }],
+    // B — groove pesante, risposte spezzate
+    [],
+    [{ m: 81, b: 0, d: 0.5 }, { m: 82, b: 0.5, d: 0.5 }, { m: 84, b: 1, d: 0.5 }, { m: 82, b: 1.5, d: 0.5 }, { m: 81, b: 2, d: 1 }, { m: 79, b: 3, d: 1 }],
+    [],
+    [{ m: 82, b: 0, d: 0.75 }, { m: 81, b: 0.75, d: 0.25 }, { m: 80, b: 1, d: 0.5 }, { m: 79, b: 1.5, d: 0.5 }, { m: 77, b: 2, d: 1 }, { m: 75, b: 3, d: 1 }],
+    [],
+    [{ m: 74, b: 0, d: 0.5 }, { m: 77, b: 0.5, d: 0.5 }, { m: 79, b: 1, d: 0.5 }, { m: 82, b: 1.5, d: 0.5 }, { m: 81, b: 2, d: 0.5 }, { m: 79, b: 2.5, d: 0.5 }, { m: 77, b: 3, d: 1 }],
+    [],
+    [{ m: 72, b: 0, d: 0.5 }, { m: 75, b: 0.5, d: 0.5 }, { m: 77, b: 1, d: 0.5 }, { m: 80, b: 1.5, d: 0.5 }, { m: 79, b: 2, d: 0.5 }, { m: 77, b: 2.5, d: 0.5 }, { m: 75, b: 3, d: 1 }],
+    [{ m: 74, b: 0, d: 0.25 }, { m: 75, b: 0.25, d: 0.25 }, { m: 77, b: 0.5, d: 0.25 }, { m: 79, b: 0.75, d: 0.25 }, { m: 81, b: 1, d: 0.5 }, { m: 82, b: 1.5, d: 0.5 }, { m: 84, b: 2, d: 1 }, { m: 82, b: 3, d: 0.5 }, { m: 81, b: 3.5, d: 0.5 }],
+    // C — cavalcata di sedicesimi
+    [{ m: 74, b: 0, d: 0.5 }, { m: 74, b: 0.5, d: 0.25 }, { m: 77, b: 0.75, d: 0.25 }, { m: 79, b: 1, d: 0.5 }, { m: 77, b: 1.5, d: 0.5 }, { m: 74, b: 2, d: 0.5 }, { m: 75, b: 2.5, d: 0.5 }, { m: 74, b: 3, d: 0.5 }, { m: 72, b: 3.5, d: 0.5 }],
+    [],
+    [{ m: 72, b: 0, d: 0.5 }, { m: 75, b: 0.5, d: 0.5 }, { m: 77, b: 1, d: 0.25 }, { m: 79, b: 1.25, d: 0.25 }, { m: 80, b: 1.5, d: 0.5 }, { m: 79, b: 2, d: 0.5 }, { m: 77, b: 2.5, d: 0.5 }, { m: 75, b: 3, d: 0.5 }, { m: 72, b: 3.5, d: 0.5 }],
+    [],
+    [{ m: 82, b: 0, d: 0.5 }, { m: 81, b: 0.5, d: 0.25 }, { m: 79, b: 0.75, d: 0.25 }, { m: 77, b: 1, d: 0.5 }, { m: 75, b: 1.5, d: 0.5 }, { m: 74, b: 2, d: 0.5 }, { m: 72, b: 2.5, d: 0.5 }, { m: 70, b: 3, d: 0.5 }, { m: 69, b: 3.5, d: 0.5 }],
+    [],
+    [{ m: 69, b: 0, d: 0.25 }, { m: 70, b: 0.25, d: 0.25 }, { m: 72, b: 0.5, d: 0.25 }, { m: 74, b: 0.75, d: 0.25 }, { m: 75, b: 1, d: 0.25 }, { m: 77, b: 1.25, d: 0.25 }, { m: 79, b: 1.5, d: 0.25 }, { m: 80, b: 1.75, d: 0.25 }, { m: 81, b: 2, d: 0.5 }, { m: 82, b: 2.5, d: 0.5 }, { m: 84, b: 3, d: 0.5 }, { m: 86, b: 3.5, d: 0.5 }],
+    [{ m: 81, b: 0, d: 0.5 }, { m: 80, b: 0.5, d: 0.5 }, { m: 79, b: 1, d: 0.5 }, { m: 77, b: 1.5, d: 0.5 }, { m: 75, b: 2, d: 0.5 }, { m: 74, b: 2.5, d: 0.5 }, { m: 72, b: 3, d: 0.5 }, { m: 69, b: 3.5, d: 0.5 }],
+    // D — assolo aggressivo, armonizzato in quarte
+    [{ m: 86, b: 0, d: 0.75 }, { m: 84, b: 0.75, d: 0.25 }, { m: 82, b: 1, d: 0.5 }, { m: 81, b: 1.5, d: 0.5 }, { m: 79, b: 2, d: 0.5 }, { m: 77, b: 2.5, d: 0.25 }, { m: 75, b: 2.75, d: 0.25 }, { m: 74, b: 3, d: 0.5 }, { m: 72, b: 3.5, d: 0.5 }],
+    [{ m: 82, b: 0, d: 0.5 }, { m: 80, b: 0.5, d: 0.5 }, { m: 79, b: 1, d: 0.5 }, { m: 77, b: 1.5, d: 0.5 }, { m: 75, b: 2, d: 0.5 }, { m: 74, b: 2.5, d: 0.5 }, { m: 72, b: 3, d: 0.5 }, { m: 74, b: 3.5, d: 0.5 }],
+    [{ m: 84, b: 0, d: 0.5 }, { m: 82, b: 0.5, d: 0.25 }, { m: 81, b: 0.75, d: 0.25 }, { m: 79, b: 1, d: 0.5 }, { m: 77, b: 1.5, d: 0.5 }, { m: 79, b: 2, d: 0.5 }, { m: 81, b: 2.5, d: 0.5 }, { m: 82, b: 3, d: 0.5 }, { m: 84, b: 3.5, d: 0.5 }],
+    [{ m: 86, b: 0, d: 1.5 }, { m: 84, b: 1.5, d: 0.25 }, { m: 82, b: 1.75, d: 0.25 }, { m: 81, b: 2, d: 0.5 }, { m: 79, b: 2.5, d: 0.5 }, { m: 77, b: 3, d: 0.5 }, { m: 74, b: 3.5, d: 0.5 }],
+    [{ m: 87, b: 0, d: 0.5 }, { m: 86, b: 0.5, d: 0.5 }, { m: 84, b: 1, d: 0.25 }, { m: 82, b: 1.25, d: 0.25 }, { m: 81, b: 1.5, d: 0.5 }, { m: 79, b: 2, d: 0.5 }, { m: 77, b: 2.5, d: 0.5 }, { m: 75, b: 3, d: 0.5 }, { m: 74, b: 3.5, d: 0.5 }],
+    [{ m: 82, b: 0, d: 0.5 }, { m: 84, b: 0.5, d: 0.5 }, { m: 86, b: 1, d: 0.5 }, { m: 84, b: 1.5, d: 0.25 }, { m: 82, b: 1.75, d: 0.25 }, { m: 81, b: 2, d: 0.5 }, { m: 79, b: 2.5, d: 0.5 }, { m: 77, b: 3, d: 0.5 }, { m: 75, b: 3.5, d: 0.5 }],
+    [{ m: 84, b: 0, d: 0.5 }, { m: 82, b: 0.5, d: 0.5 }, { m: 81, b: 1, d: 0.5 }, { m: 79, b: 1.5, d: 0.5 }, { m: 77, b: 2, d: 0.5 }, { m: 79, b: 2.5, d: 0.25 }, { m: 81, b: 2.75, d: 0.25 }, { m: 82, b: 3, d: 0.5 }, { m: 84, b: 3.5, d: 0.5 }],
+    [{ m: 86, b: 0, d: 0.5 }, { m: 84, b: 0.5, d: 0.25 }, { m: 82, b: 0.75, d: 0.25 }, { m: 81, b: 1, d: 0.5 }, { m: 79, b: 1.5, d: 0.5 }, { m: 77, b: 2, d: 0.25 }, { m: 75, b: 2.25, d: 0.25 }, { m: 74, b: 2.5, d: 0.5 }, { m: 69, b: 3, d: 1 }],
   ];
-
-  const ARP_ORDER = [0, 1, 2, 3, 2, 1, 2, 1];
 
   /* Pattern ritmici: 16 sedicesimi per battuta.
-     2 = power chord aperto, 1 = palm mute, 0 = pausa */
-  const RIFF_A = [2, 1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1];
-  const RIFF_B = [2, 0, 1, 1, 0, 1, 0, 1, 2, 0, 1, 1, 0, 1, 2, 1];
-  const RIFF_C = [2, 1, 2, 1, 1, 1, 2, 1, 2, 1, 2, 1, 1, 1, 1, 1];
-  const RIFF_D = [2, 0, 0, 1, 0, 0, 1, 0, 2, 0, 0, 1, 0, 0, 1, 1];
+     2 = power chord aperto e graffiante, 1 = palm mute secco, 0 = pausa */
+  const RIFF_A = [2, 1, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 1, 2, 1];
+  const RIFF_B = [2, 0, 0, 1, 0, 0, 2, 0, 2, 0, 0, 1, 0, 0, 2, 2];
+  const RIFF_C = [2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1];
+  const RIFF_D = [2, 1, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 1, 2, 2];
+
+  /* Pinch harmonic urlati sopra i riff (battuta -> sedicesimo, nota, durata in battiti) */
+  const PINCH_STABS = {
+    0:  [{ s: 0, m: 86, d: 0.7, v: 0.11, pan: 0.25 }],
+    3:  [{ s: 12, m: 91, d: 0.45, v: 0.095, pan: -0.25 }],
+    7:  [{ s: 8, m: 89, d: 0.8, v: 0.11, pan: 0.3 }],
+    8:  [{ s: 0, m: 86, d: 0.9, v: 0.115, pan: -0.2 }],
+    11: [{ s: 8, m: 93, d: 0.7, v: 0.1, pan: 0.25 }],
+    15: [{ s: 0, m: 89, d: 0.7, v: 0.105, pan: -0.3 }, { s: 8, m: 86, d: 0.4, v: 0.09, pan: 0.3 }],
+    16: [{ s: 0, m: 86, d: 0.8, v: 0.11, pan: 0.25 }],
+    19: [{ s: 8, m: 91, d: 0.6, v: 0.1, pan: -0.25 }],
+    23: [{ s: 0, m: 89, d: 0.8, v: 0.105, pan: 0.25 }, { s: 12, m: 93, d: 0.4, v: 0.09, pan: -0.25 }],
+    24: [{ s: 0, m: 86, d: 1.0, v: 0.115, pan: -0.2 }],
+    27: [{ s: 8, m: 91, d: 0.6, v: 0.1, pan: 0.25 }],
+    31: [{ s: 10, m: 93, d: 0.7, v: 0.105, pan: 0.2 }],
+  };
 
   function makeDriveCurve(amount) {
     const n = 1024;
@@ -136,9 +156,9 @@ export const Sound = (() => {
         tdata[i] = Math.max(-1, Math.min(1, last * 3.6));
       }
 
-      driveCurve = makeDriveCurve(5.4);
-      leadCurve = makeDriveCurve(4.2);
-      bassCurve = makeDriveCurve(2.2);
+      driveCurve = makeDriveCurve(7.4);
+      leadCurve = makeDriveCurve(5.8);
+      bassCurve = makeDriveCurve(2.9);
 
       startDrone();
       initMusic();
@@ -318,19 +338,21 @@ export const Sound = (() => {
     const out = pan < 0 ? rhythmL : rhythmR;
     if (!out) return;
     const pre = ctx.createGain();
-    pre.gain.value = palmMute ? 0.17 : 0.26;
+    pre.gain.value = palmMute ? 0.2 : 0.31;
     const shaper = ctx.createWaveShaper();
     shaper.curve = driveCurve;
-    shaper.oversample = '2x';
+    shaper.oversample = '4x';
 
     const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 88;
+    hp.type = 'highpass'; hp.frequency.value = 92;
+    const growl = ctx.createBiquadFilter();
+    growl.type = 'peaking'; growl.frequency.value = 640; growl.Q.value = 1.3; growl.gain.value = 3.5;
     const peak = ctx.createBiquadFilter();
-    peak.type = 'peaking'; peak.frequency.value = 2400; peak.Q.value = 1.1; peak.gain.value = 5.5;
+    peak.type = 'peaking'; peak.frequency.value = 2900; peak.Q.value = 1.15; peak.gain.value = 7.5;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = palmMute ? 1450 : 3600;
-    lp.Q.value = 0.85;
+    lp.frequency.value = palmMute ? 1800 : 4300;
+    lp.Q.value = 0.95;
 
     const env = ctx.createGain();
     const peakVol = Math.max(0.0002, vol);
@@ -341,40 +363,42 @@ export const Sound = (() => {
     env.gain.setValueAtTime(peakVol, sustainEnd);
     env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-    pre.connect(shaper); shaper.connect(hp); hp.connect(peak); peak.connect(lp); lp.connect(env); env.connect(out);
+    pre.connect(shaper); shaper.connect(hp); hp.connect(growl); growl.connect(peak); peak.connect(lp); lp.connect(env); env.connect(out);
 
-    const offsets = palmMute ? [0, 7, 12] : [0, 7, 12, 19];
-    const detunes = palmMute ? [-5, 4, -2] : [-7, 6, -3, 5];
+    const offsets = palmMute ? [0, 7, 12] : [0, 5, 7, 12, 19];
+    const detunes = palmMute ? [-6, 5, -2] : [-8, 6, -4, 7, -5];
+    const gains = [0.9, 0.6, 0.8, 0.58, 0.34];
     for (let i = 0; i < offsets.length; i++) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(mtof(rootMidi + offsets[i]), t);
       osc.detune.value = detunes[i] + (pan < 0 ? -2 : 2);
       const g = ctx.createGain();
-      g.gain.value = i === 0 ? 0.9 : i === 1 ? 0.78 : i === 2 ? 0.56 : 0.34;
+      g.gain.value = gains[i];
       osc.connect(g); g.connect(pre);
       osc.start(t); osc.stop(t + dur + 0.05);
     }
   }
 
-  /* Chitarra solista distorta con vibrato e bending leggero */
-  function scheduleLeadNote(midi, t, dur, vol, pan = 0) {
+  /* Chitarra solista distorta con vibrato e bending leggero;
+     pinch = true per gli strilli "pinch harmonic" sopra i riff */
+  function scheduleLeadNote(midi, t, dur, vol, pan = 0, pinch = false) {
     if (!ctx || muted) return;
     const f = mtof(midi);
-    const pre = ctx.createGain(); pre.gain.value = 0.32;
+    const pre = ctx.createGain(); pre.gain.value = pinch ? 0.45 : 0.38;
     const shaper = ctx.createWaveShaper();
     shaper.curve = leadCurve;
-    shaper.oversample = '2x';
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 190;
+    shaper.oversample = '4x';
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = pinch ? 520 : 190;
     const peak = ctx.createBiquadFilter();
-    peak.type = 'peaking'; peak.frequency.value = 2100; peak.Q.value = 1.4; peak.gain.value = 4;
+    peak.type = 'peaking'; peak.frequency.value = pinch ? 3400 : 2200; peak.Q.value = 1.6; peak.gain.value = pinch ? 9 : 5.5;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(3600, t);
-    lp.frequency.linearRampToValueAtTime(2300, t + Math.max(0.15, Math.min(dur, 1.4)));
-    lp.Q.value = 1.2;
+    lp.frequency.setValueAtTime(pinch ? 5200 : 4000, t);
+    lp.frequency.linearRampToValueAtTime(pinch ? 3200 : 2400, t + Math.max(0.15, Math.min(dur, 1.4)));
+    lp.Q.value = 1.25;
     const env = ctx.createGain();
-    const attack = 0.022;
+    const attack = pinch ? 0.006 : 0.02;
     const rel = Math.min(0.14, dur * 0.32);
     env.gain.setValueAtTime(0.0001, t);
     env.gain.exponentialRampToValueAtTime(vol, t + attack);
@@ -446,25 +470,6 @@ export const Sound = (() => {
     sub.start(t); sub.stop(t + dur + 0.05);
   }
 
-  /* Arpeggio pulito in sottofondo (chitarra acustica/clean) */
-  function scheduleCleanNote(midi, t, dur, vol) {
-    if (!ctx || muted) return;
-    const f = mtof(midi);
-    const osc = ctx.createOscillator(); osc.type = 'triangle';
-    osc.frequency.setValueAtTime(f, t);
-    const osc2 = ctx.createOscillator(); osc.type = 'sine';
-    osc2.frequency.setValueAtTime(f * 2, t);
-    const g2 = ctx.createGain(); g2.gain.value = 0.14;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0.0001, t);
-    env.gain.exponentialRampToValueAtTime(vol, t + 0.01);
-    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(lp); osc2.connect(g2); g2.connect(lp); lp.connect(env); env.connect(leadIn);
-    osc.start(t); osc.stop(t + dur + 0.05);
-    osc2.start(t); osc2.stop(t + dur + 0.05);
-  }
-
   function rhythmPatternForBar(bar) {
     if (bar < 8) return RIFF_A;
     if (bar < 16) return RIFF_B;
@@ -477,7 +482,7 @@ export const Sound = (() => {
     const bar = Math.floor(step / 16);
     const s = step % 16;
     const section = Math.floor(bar / 8); // 0 A, 1 B, 2 C, 3 D
-    const chord = CHORDS[PROGRESSION[bar]] || CHORDS.Dm;
+    const chord = CHORDS[PROGRESSION[bar]] || CHORDS.D5;
 
     /* --- Chitarre ritmiche doppiate (L/R) --- */
     const pattern = rhythmPatternForBar(bar);
@@ -521,25 +526,27 @@ export const Sound = (() => {
       scheduleTom(t, 120 - (s - 14) * 26, 0.2);
     }
 
-    /* --- Arpeggio pulito (solo nelle sezioni melodiche) --- */
-    if ((section === 1) && s % 2 === 0) {
-      const idx = (s / 2) % 8;
-      scheduleCleanNote(chord.arp[ARP_ORDER[idx]] + 12, t, 0.7 * BEAT, 0.028);
+    /* --- Pinch harmonic urlati sopra i riff --- */
+    const pinches = PINCH_STABS[bar];
+    if (pinches) {
+      for (const p of pinches) {
+        if (p.s === s) scheduleLeadNote(p.m, t, p.d * BEAT, p.v, p.pan, true);
+      }
     }
 
-    /* --- Chitarra solista / armonie --- */
+    /* --- Chitarra solista / armonie in quarte --- */
     if (s === 0) {
       const notes = MELODY[bar] || [];
       const harmonized = section === 1 || section === 3;
-      const leadVol = section === 2 ? 0.082 : 0.1;
+      const leadVol = section === 2 ? 0.08 : 0.1;
       for (const n of notes) {
         const noteT = t + n.b * BEAT;
         const noteDur = n.d * BEAT;
         scheduleLeadNote(n.m, noteT, noteDur, leadVol, harmonized ? -0.28 : 0);
         if (harmonized) {
-          // armonia in terze minori/maggiori coerente con la scala di re minore
-          const lower = n.m - 3;
-          scheduleLeadNote(lower, noteT + 0.004, noteDur, leadVol * 0.72, 0.42);
+          // armonia in quarte discendenti: suono più duro e "metal"
+          const lower = n.m - 5;
+          scheduleLeadNote(lower, noteT + 0.004, noteDur, leadVol * 0.68, 0.42);
         }
       }
     }
@@ -695,7 +702,8 @@ export const Sound = (() => {
         step: nextStep,
         bpm: BPM,
         bars: TOTAL_BARS,
-        key: 'D minor',
+        key: 'D minor / drop D',
+        title: 'Cenere e Acciaio',
         style: 'heavy-metal',
       };
     },
