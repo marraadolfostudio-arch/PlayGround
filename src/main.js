@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { createSamuraiDemon, createEnemyDemon, createArmorPickup } from './models.js';
+import { createSamuraiDemon, createEnemyDemon, createArmorPickup, createPillPickup } from './models.js';
 import { LEVELS, SPAWN_SLOTS, BOSS_SLOT, getEnemyType, ARMOR_CHARGES } from './levels.js';
 import { glowTexture } from './textures.js';
 import { createWorld } from './world.js';
@@ -32,7 +32,7 @@ const dom = {
   screenStats: $('screen-stats'), screenEl: $('screen'),
   resumeBtn: $('resume-btn'), restartBtn: $('restart-btn'), screenArBtn: $('screen-ar-btn'),
   startBtn: $('start-btn'), arBtn: $('ar-btn'), arHudBtn: $('ar-hud-btn'),
-  langScreen: $('lang-screen'), introLang: $('intro-lang'),
+  langScreen: $('lang-screen'), introLang: $('intro-lang'), splash: $('splash'),
 };
 
 // lingua iniziale: quella del browser se supportata, altrimenti italiano
@@ -47,7 +47,7 @@ const DASH_TIME = 0.2;
 const BOUNDS = { xMin: -56, xMax: 56, zMin: -10.6, zMax: 6.5 };
 const PLAYER_SPAWN = { x: 0, z: 4 };
 const TOTAL_SECTORS = LEVELS.length;
-const LIGHTNING_INTERVAL = 120; // secondi tra un lampo/tuono e il successivo
+const LIGHTNING_INTERVAL = 10; // secondi tra un lampo/tuono e il successivo
 
 /* ---------------------------------------------------------
    Renderer / scene / camera
@@ -202,7 +202,7 @@ function makeHealthBar(width, colorHex) {
 /* ---------------------------------------------------------
    Game state (dichiarato presto: usato dalle funzioni sotto)
    --------------------------------------------------------- */
-let state = 'lang';
+let state = 'splash';
 let levelIndex = 0;
 let currentLevel = LEVELS[0];
 let hp = 100;
@@ -232,6 +232,8 @@ let lightningClock = 0;
 let armorCharges = 0;
 let armorFlash = 0;
 let armorPickup = null;
+const pillPickups = [];
+const PILL_SPOTS = [[9.5, 1.4], [-11, -2.4]];
 let wallsSmashed = 0;
 let giantAlerted = false;
 let snapCamera = true;
@@ -423,6 +425,17 @@ function syncLangButtons() {
   });
 }
 
+function openLangScreen() {
+  if (state !== 'splash') return;
+  if (dom.splash) {
+    dom.splash.classList.add('hidden');
+    dom.splash.setAttribute('aria-hidden', 'true');
+  }
+  dom.langScreen.classList.remove('hidden');
+  dom.langScreen.setAttribute('aria-hidden', 'false');
+  setState('lang');
+}
+
 function chooseLanguage(code, { enterGame = false } = {}) {
   setLang(code);
   applyStaticText();
@@ -453,6 +466,8 @@ function clearEntities() {
     scene.remove(armorPickup.group);
     armorPickup = null;
   }
+  for (const p of pillPickups) scene.remove(p.group);
+  pillPickups.length = 0;
   for (const p of pickups) scene.remove(p.group);
   pickups.length = 0;
   for (const w of waves) {
@@ -552,6 +567,8 @@ function loadLevel(index) {
   });
   // una corazza in ogni settore dal quinto in poi
   if (currentLevel.armor) spawnArmorPickup();
+  // pillole sulla strada: 1 nel primo settore, 2 dal secondo in poi
+  spawnPillPickups(currentLevel.pills || 2);
   remaining = enemies.length;
 
   updateHUD();
@@ -723,6 +740,14 @@ window.addEventListener('keydown', (e) => {
   if (ar && ar.isOpen()) return;
   if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && e.target && e.target.tagName === 'BUTTON') return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (state === 'splash') {
+    if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+      Sound.init();
+      Sound.ui();
+      openLangScreen();
+    }
+    return;
+  }
   if (state === 'lang') return;
   keys[e.code] = true;
   if (e.repeat) return;
@@ -770,6 +795,14 @@ document.addEventListener('visibilitychange', () => {
 /* ---------------------------------------------------------
    Pulsanti
    --------------------------------------------------------- */
+if (dom.splash) {
+  dom.splash.addEventListener('click', (e) => {
+    e.stopPropagation();
+    Sound.init();
+    Sound.ui();
+    openLangScreen();
+  });
+}
 if (dom.langScreen) {
   dom.langScreen.querySelectorAll('button[data-lang]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -916,6 +949,63 @@ function updateArmorPickup(dt, time) {
     scene.remove(p);
     armorPickup = null;
     equipArmor();
+  }
+}
+
+/* ---------------------------------------------------------
+   Pillole — sulla strada, ripristinano l'integrità al 100%
+   --------------------------------------------------------- */
+function spawnPillPickups(count) {
+  for (const pill of pillPickups) scene.remove(pill.group);
+  pillPickups.length = 0;
+  const n = clamp(Math.round(count), 0, PILL_SPOTS.length);
+  for (let i = 0; i < n; i++) {
+    const [bx, bz] = PILL_SPOTS[i];
+    const shiftX = ((levelIndex * 3 + i * 5) % 7 - 3) * 0.8;
+    const shiftZ = i === 0 ? ((levelIndex % 3) - 1) * 0.45 : 0;
+    const pill = createPillPickup();
+    pill.group.position.set(
+      clamp(bx + shiftX, BOUNDS.xMin + 3, BOUNDS.xMax - 3),
+      1.45,
+      clamp(bz + shiftZ, BOUNDS.zMin + 1.4, BOUNDS.zMax - 1.4),
+    );
+    pill.phase = levelIndex * 0.9 + i * 2.1;
+    scene.add(pill.group);
+    pillPickups.push(pill);
+  }
+}
+
+function collectPill(index) {
+  const pill = pillPickups[index];
+  if (!pill) return false;
+  scene.remove(pill.group);
+  pillPickups.splice(index, 1);
+  hp = 100;
+  updateHUD();
+  showToast(t('toast.pillFull'), 1.6);
+  Sound.pickup();
+  spawnBurst(player.position.clone().setY(1.6), 0x8dffbe, 16, 3.4);
+  spawnRingWave(player.position.x, player.position.z, 2.4, 0x8dffbe);
+  return true;
+}
+
+function updatePills(dt, time) {
+  for (let i = pillPickups.length - 1; i >= 0; i--) {
+    const pill = pillPickups[i];
+    const p = pill.group;
+    p.position.y = 1.45 + Math.sin(time * 2.5 + pill.phase) * 0.15;
+    pill.inner.rotation.y += dt * 1.4;
+    pill.ring.rotation.z += dt * 0.75;
+    pill.ring2.rotation.z -= dt * 1.05;
+    const pulse = 0.72 + Math.sin(time * 3.8 + pill.phase) * 0.16;
+    pill.glowMat.opacity = 0.5 + Math.sin(time * 3.8 + pill.phase) * 0.16;
+    pill.glow.scale.setScalar(2.6 + Math.sin(time * 3.8 + pill.phase) * 0.3);
+    pill.ringMat.opacity = 0.48 + pulse * 0.2;
+    pill.ring2Mat.opacity = 0.24 + pulse * 0.14;
+    if (state !== 'playing') continue;
+    const dx = player.position.x - p.position.x;
+    const dz = player.position.z - p.position.z;
+    if (Math.hypot(dx, dz) < 1.5) collectPill(i);
   }
 }
 
@@ -1598,6 +1688,12 @@ function updateHudTick(dt) {
     const ad = Math.hypot(armorPickup.group.position.x - player.position.x, armorPickup.group.position.z - player.position.z);
     if (ad < 12) text = t('hint.armor');
   }
+  if (hp < 100) {
+    for (const pill of pillPickups) {
+      const pd = Math.hypot(pill.group.position.x - player.position.x, pill.group.position.z - player.position.z);
+      if (pd < 8) { text = t('hint.pill'); break; }
+    }
+  }
 
   if (state === 'playing') {
     if (text !== hintLast) { hintLast = text; dom.hint.innerHTML = text; }
@@ -1714,7 +1810,7 @@ function tunePerformance(rawDt) {
    Main loop
    --------------------------------------------------------- */
 loadLevel(0);
-setState('lang');
+setState('splash');
 syncLangButtons();
 camera.position.set(-1.6, 4.4, -3.4);
 updateIntroCamera(0);
@@ -1742,6 +1838,7 @@ function frame(now) {
       updateEnemies(dt, time);
       updatePickups(dt, time);
       updateArmorPickup(dt, time);
+      updatePills(dt, time);
       updateSparks(dt);
       updateWaves(dt);
       updateCamera(dt);
@@ -1750,7 +1847,7 @@ function frame(now) {
         victoryTimer -= dt;
         if (victoryTimer <= 0 && remaining === 0) triggerLevelClear();
       }
-    } else if (state === 'intro' || state === 'lang') {
+    } else if (state === 'intro' || state === 'lang' || state === 'splash') {
       updateIntroCamera(time);
       updateIdleEnemies(time);
       updateSparks(dt);
@@ -1806,6 +1903,7 @@ window.__ULTIMO_DEMONE__ = {
       pickup: armorPickup ? { x: armorPickup.group.position.x, z: armorPickup.group.position.z } : null,
     };
   },
+  get pills() { return pillPickups.map(p => ({ x: +p.group.position.x.toFixed(2), z: +p.group.position.z.toFixed(2) })); },
   get walls() { return { ...world.wallStats, smashed: wallsSmashed }; },
   get music() { return Sound.music; },
   get attack() { return { attacking, attackT, attackCooldown, queued: attackQueued, swingDir, hits: hitSet.size }; },
@@ -1833,6 +1931,12 @@ window.__ULTIMO_DEMONE__ = {
       player.position.set(p.position.x, 0, p.position.z);
       updateArmorPickup(0, performance.now() / 1000);
       return armorCharges > 0;
+    },
+    pickupPill() {
+      if (!pillPickups.length) return false;
+      const p = pillPickups[0].group;
+      player.position.set(p.position.x, 0, p.position.z);
+      return collectPill(0);
     },
     smashWallsAt(x, z, r = 8) {
       return smashWallsFrom(x, z, r);

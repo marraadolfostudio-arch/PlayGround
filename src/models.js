@@ -732,3 +732,69 @@ export function createArmorPickup() {
 
   return { group, inner, glow, glowMat, ring, ringMat, ring2, ring2Mat };
 }
+
+/* ---------------------------------------------------------
+   Pickup pillola — capsula bicolore luminosa che riporta
+   l'integrità al 100%
+   --------------------------------------------------------- */
+export function createPillPickup() {
+  const group = new THREE.Group();
+  const inner = new THREE.Group();
+  group.add(inner);
+
+  const tilt = new THREE.Group();
+  tilt.rotation.z = 0.62;
+  inner.add(tilt);
+
+  const capMat = new THREE.MeshStandardMaterial({
+    color: 0xff5548, roughness: 0.26, metalness: 0.25,
+    emissive: 0xc0281c, emissiveIntensity: 0.55, envMapIntensity: 1.2,
+  });
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0xf7ecd4, roughness: 0.3, metalness: 0.15,
+    emissive: 0x8a744a, emissiveIntensity: 0.32, envMapIntensity: 1.1,
+  });
+  const seamMat = new THREE.MeshStandardMaterial({
+    color: 0x9aa4ae, roughness: 0.25, metalness: 0.85,
+    emissive: 0x2c3a44, emissiveIntensity: 0.4, envMapIntensity: 1.3,
+  });
+
+  const capCyl = addMesh(tilt, geo('pill_cap_cyl', () => new THREE.CylinderGeometry(0.24, 0.24, 0.3, 18, 1)), capMat, 0, 0.15, 0);
+  capCyl.castShadow = false;
+  addMesh(tilt, geo('pill_cap_top', () => new THREE.SphereGeometry(0.24, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2)), capMat, 0, 0.3, 0);
+  const bodyCyl = addMesh(tilt, geo('pill_body_cyl', () => new THREE.CylinderGeometry(0.24, 0.24, 0.3, 18, 1)), bodyMat, 0, -0.15, 0);
+  bodyCyl.castShadow = false;
+  addMesh(tilt, geo('pill_body_bot', () => new THREE.SphereGeometry(0.24, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)), bodyMat, 0, -0.3, 0);
+  const seam = addMesh(tilt, geo('pill_seam', () => new THREE.TorusGeometry(0.242, 0.018, 8, 22)), seamMat, 0, 0, 0);
+  seam.rotation.x = Math.PI / 2;
+  // piccolo bagliore bianco sul guscio
+  const glint = addMesh(tilt, geo('pill_glint', () => new THREE.BoxGeometry(0.05, 0.3, 0.03)), seamMat, 0.17, 0.12, 0.17);
+  glint.rotation.z = 0.1;
+  inner.scale.setScalar(1.28);
+
+  const glowMat = new THREE.SpriteMaterial({
+    map: glowTexture(0x8dffbe), color: 0xffffff, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.66,
+  });
+  const glow = new THREE.Sprite(glowMat);
+  glow.scale.setScalar(2.7);
+  group.add(glow);
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x8dffbe, transparent: true, opacity: 0.72, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.88, 40), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -1.0;
+  group.add(ring);
+
+  const ring2Mat = ringMat.clone();
+  ring2Mat.opacity = 0.34;
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 6), ring2Mat);
+  ring2.rotation.x = -Math.PI / 2;
+  ring2.position.y = -0.98;
+  group.add(ring2);
+
+  return { group, inner, glow, glowMat, ring, ringMat, ring2, ring2Mat };
+}

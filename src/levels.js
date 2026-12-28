@@ -6,6 +6,8 @@
 export const FIRST_GIANT_LEVEL = 5;
 export const FIRST_ARMOR_LEVEL = 5;
 export const ARMOR_CHARGES = 10;
+export const PILLS_LEVEL_ONE = 1;
+export const PILLS_FROM_LEVEL_TWO = 2;
 
 export const ENEMY_TYPES = {
   ombra: {
@@ -283,6 +285,7 @@ export const LEVELS = LEVEL_DEFS.map((def, i) => {
     atmo: ATMOS[def.atmo] || ATMOS.ash,
     giant: num >= FIRST_GIANT_LEVEL ? giantStats(num) : null,
     armor: num >= FIRST_ARMOR_LEVEL,
+    pills: num === 1 ? PILLS_LEVEL_ONE : PILLS_FROM_LEVEL_TWO,
   };
 });
 
