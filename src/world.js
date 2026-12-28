@@ -1296,17 +1296,18 @@ export function createWorld(scene, renderer) {
     moonHalo.material.needsUpdate = true;
     hemi.color.setHex(atmo.hemiSky);
     hemi.groundColor.setHex(atmo.hemiGround);
-    baseHemiInt = atmo.hemiInt;
-    hemi.intensity = atmo.hemiInt;
+    // illuminazione leggermente più chiara per una lettura migliore della strada
+    baseHemiInt = atmo.hemiInt * 1.2;
+    hemi.intensity = baseHemiInt;
     moonLight.color.setHex(atmo.moonColor);
-    baseMoonInt = atmo.moonInt;
-    moonLight.intensity = atmo.moonInt;
+    baseMoonInt = atmo.moonInt * 1.12;
+    moonLight.intensity = baseMoonInt;
     rimLight.color.setHex(atmo.rimColor);
-    rimLight.intensity = atmo.rimInt;
+    rimLight.intensity = atmo.rimInt * 1.15;
     scene.fog.color.setHex(atmo.fogColor);
-    scene.fog.density = atmo.fogDensity;
-    baseExposure = atmo.exposure;
-    renderer.toneMappingExposure = atmo.exposure;
+    scene.fog.density = atmo.fogDensity * 0.88;
+    baseExposure = atmo.exposure * 1.12;
+    renderer.toneMappingExposure = baseExposure;
     updateLightning(0);
     particleMode = atmo.particles || 'ash';
     if (particleMode === 'rain') {
